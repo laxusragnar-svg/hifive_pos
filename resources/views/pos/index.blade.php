@@ -1,0 +1,934 @@
+@extends('layouts.app')
+
+@section('title', 'Point of Sale')
+@section('heading', 'Point of Sale')
+@section('subheading', 'Select items from live inventory and complete a sale')
+
+@section('actions')
+    <button type="button" class="btn btn-danger btn-sm" id="closeRegisterBtn" style="display:none;"><x-icon name="close" /> Close Register</button>
+    <button type="button" class="btn btn-gcash btn-sm" data-fullscreen-toggle>
+        <x-icon name="expand" class="enter-icon" />
+        <x-icon name="compress" class="exit-icon" style="display:none;" />
+        <span data-fullscreen-label>Full screen</span>
+    </button>
+@endsection
+
+@section('content')
+    @php
+        $toPayload = fn ($p) => [
+            'id' => $p->id,
+            'name' => $p->name,
+            'internal_reference' => $p->internal_reference,
+            'unit_type' => $p->unit_type,
+            'price' => (float) $p->price,
+            'cost' => (float) $p->cost,
+            'stock' => $p->stock,
+        ];
+        $productData = $products->getCollection()->map($toPayload)->values();
+        $allProductData = $allProducts->map($toPayload)->values();
+    @endphp
+
+    <div class="pos-register-card" id="posRegisterCard">
+        <div class="card pos-register-home-card">
+            <div class="card-header pos-register-home-header">
+                <div>
+                    <h2>HiFive</h2>
+                </div>
+                <div class="pos-card-menu">
+                    <button type="button" class="btn btn-outline btn-sm pos-card-menu-btn" id="posCardMenuBtn" aria-label="Register menu" aria-haspopup="true" aria-expanded="false">⋮</button>
+                    <div class="pos-card-menu-dropdown" id="posCardMenuDropdown" hidden>
+                        <a href="{{ route('orders.index') }}" class="pos-card-menu-item">Sessions / Register History</a>
+                        <a href="{{ route('orders.index') }}" class="pos-card-menu-item">Orders</a>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body pos-register-home-body">
+                <div class="pos-register-home-top">
+                    <div class="pos-register-home-action">
+                        <button type="button" class="btn btn-primary" id="posRegisterActionButton">{{ $posRegister['open'] ? 'Continue Selling' : 'Open Register' }}</button>
+                    </div>
+                    <div class="pos-register-home-stats-chart">
+                        <div class="pos-register-stats-chart-head">
+                            <span class="pos-register-stat-label">Date</span>
+                            <strong>{{ $posRegister['date'] }}</strong>
+                        </div>
+                        <div class="pos-register-stats-chart-wrap">
+                            <canvas id="posRegisterStatsChart" aria-label="Register session summary" role="img"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="pos-register-sparkline-wrap">
+                    <canvas id="posSalesSparkline" aria-label="Recent daily POS sales" role="img"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="pos-layout" id="posLayout" hidden>
+        <section class="card">
+            <div class="card-header">
+                <div><h2>Products</h2><p>{{ $products->total() }} items available from inventory</p></div>
+                <form method="GET" action="{{ route('pos.index') }}" style="display:flex;gap:10px;flex-wrap:wrap;" data-live-search>
+                    <x-odoo-search id="productSearch" name="product_q" :value="$search" placeholder="Search by name, internal reference or unit" :submit-on-clear="true" />
+                </form>
+            </div>
+            <div class="card-body">
+                <div id="productGrid" class="product-table-wrap">
+                    <table class="product-table">
+                        <thead>
+                            <tr>
+                                <th>Product</th>
+                                <th>Internal Reference</th>
+                                <th class="right">Sales Price</th>
+                                <th class="right">Cost</th>
+                                <th class="center">On Hand</th>
+                                <th>Unit Type</th>
+                            </tr>
+                        </thead>
+                        <tbody id="productRows"></tbody>
+                    </table>
+                </div>
+                @if ($products->hasPages())
+                    <div style="padding-top:14px;">{{ $products->render() }}</div>
+                @endif
+            </div>
+        </section>
+
+        <section class="card cart-panel">
+            <div class="card-header">
+                <div><h2>Current sale</h2><p><span id="cartCount">0</span> item(s) in cart</p></div>
+                <button type="button" id="clearCart" class="btn btn-outline btn-sm"><x-icon name="trash" /> Clear</button>
+            </div>
+            <div class="card-body">
+                <div class="form-group">
+                    <label for="customerName">Customer</label>
+                    <input id="customerName" class="input" type="text" maxlength="100" placeholder="Walk-in Customer">
+                </div>
+
+                <div style="border-top:1px solid var(--border);margin:8px 0 10px;"></div>
+                <div id="cartItems" class="cart-items"></div>
+
+                <div style="border-top:1px solid var(--border);margin:10px 0 14px;"></div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="discount">Discount</label>
+                        <input id="discount" class="input" type="number" min="0" step="0.01" value="0">
+                    </div>
+                    <div class="form-group">
+                        <label for="paymentMethod">Payment</label>
+                        <select id="paymentMethod" class="input">
+                            <option value="cash">Cash</option>
+                            <option value="gcash">GCash</option>
+                            <option value="card">Card</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group" id="cashGroup">
+                    <label for="cashAmount">Cash received</label>
+                    <input id="cashAmount" class="input" type="number" min="0" step="0.01" placeholder="0.00">
+                    <span class="field-error" id="cashAmountError"></span>
+                </div>
+
+                <div id="gcashPanel" class="gcash-panel" style="display:none;">
+                    <div class="gcash-qr">
+                        @if ($gcashQr)
+                            <img src="{{ str_starts_with($gcashQr, 'http') ? $gcashQr : asset($gcashQr) }}" alt="GCash QR code">
+                        @else
+                            <div class="gcash-qr-placeholder">
+                                <x-icon name="qr" size="28" />
+                                <span>GCash QR</span>
+                                <small>Image coming soon</small>
+                            </div>
+                        @endif
+                    </div>
+                    <div class="gcash-meta">
+                        <strong>{{ $gcashAccount['name'] ?: 'GCash' }}</strong>
+                        <span>{{ $gcashAccount['number'] ?: '-' }}</span>
+                        <span>Scan to pay <strong id="gcashAmount">0.00</strong></span>
+                    </div>
+                </div>
+
+                <div class="summary-line"><span>Subtotal</span><span id="subtotalText">0.00</span></div>
+                <div class="summary-line"><span>Discount</span><span id="discountText">0.00</span></div>
+                <div class="summary-line"><span>Change</span><span id="changeText">0.00</span></div>
+                <div class="summary-total"><span>Total</span><strong id="totalText">0.00</strong></div>
+
+                <button type="button" id="checkoutBtn" class="btn btn-primary btn-block" style="margin-top:18px;padding:13px;"><x-icon name="check" /> Complete sale</button>
+            </div>
+        </section>
+    </div>
+
+    <!-- Open Register Modal -->
+    <div class="register-modal" id="openRegisterModal" hidden>
+        <div class="register-modal-card">
+            <h3>Open Register</h3>
+            <p class="register-hint">Previous closing cash: <strong id="previousClosingCash">₱0.00</strong></p>
+            <div class="form-group">
+                <label for="openingCashPaper">Cash (₱) <button type="button" class="clear-input-btn" data-clear="openingCashPaper">×</button></label>
+                <input id="openingCashPaper" type="number" class="input" min="0" step="0.01" value="0">
+            </div>
+            <div class="form-group">
+                <label for="openingCashCoins">Coins (₱) <button type="button" class="clear-input-btn" data-clear="openingCashCoins">×</button></label>
+                <input id="openingCashCoins" type="number" class="input" min="0" step="0.01" value="0">
+            </div>
+            <div class="form-group">
+                <label for="openingCash">Total Opening Amount (₱)</label>
+                <input id="openingCash" type="number" class="input" min="0" step="0.01" value="0" readonly>
+            </div>
+            <div class="form-group">
+                <label for="openingNote">Opening Note</label>
+                <textarea id="openingNote" class="input" rows="3" placeholder="Optional note"></textarea>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+                <button type="button" class="btn btn-outline" id="cancelOpenRegisterBtn">Cancel</button>
+                <button type="button" class="btn btn-primary" id="openRegisterBtn">Open Register</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Close Register Modal -->
+    <div class="register-modal" id="closeRegisterModal" hidden>
+        <div class="register-modal-card register-modal-wide">
+            <h3>Close Register</h3>
+            <div class="register-summary">
+                <span id="closeRegisterSummary">0 orders: ₱0.00</span>
+            </div>
+            <div class="register-breakdown">
+                <div><span>Expected Cash</span><strong id="expectedCash">₱0.00</strong></div>
+                <div><span>Papel (Cash) <button type="button" class="clear-input-btn" data-clear="countedCashPaper">×</button></span><input id="countedCashPaper" type="number" class="input" min="0" step="0.01" value="0"></div>
+            <div><span>Sensilyo (Coins) <button type="button" class="clear-input-btn" data-clear="countedCashCoins">×</button></span><input id="countedCashCoins" type="number" class="input" min="0" step="0.01" value="0"></div>
+            <div><span>Counted Cash Total</span><input id="countedCash" type="number" class="input" min="0" step="0.01" value="0" readonly></div>
+                <div><span>Difference</span><strong id="cashDifference">₱0.00</strong></div>
+            </div>
+            <div class="form-group">
+                <label for="closingNote">Closing Note</label>
+                <textarea id="closingNote" class="input" rows="3" placeholder="Optional note"></textarea>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:space-between;margin-top:12px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline" id="printZReadingBtn">Daily Sale / Z-Reading</button>
+                <div style="display:flex;gap:8px;">
+                    <button type="button" class="btn btn-outline" id="discardCloseRegisterBtn">Discard</button>
+                    <button type="button" class="btn btn-primary" id="confirmCloseRegisterBtn">Close Register</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+@endsection
+
+@push('scripts')
+<script>
+    const products = @json($productData);
+    const allProducts = @json($allProductData);
+    const cart = new Map();
+    const receiptUrl = (id, mode) => '{{ route('pos.report.receipt', ['sale' => '__ID__', 'mode' => '__MODE__']) }}'
+        .replace('__ID__', id)
+        .replace('__MODE__', mode);
+
+    const iconSvg = (paths) => '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="icon">' + paths + '</svg>';
+    const minusIcon = iconSvg('<path d="M5 12h14"/>');
+    const plusIcon = iconSvg('<path d="M12 5v14"/><path d="M5 12h14"/>');
+    const eyeIcon = iconSvg('<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.8"/>');
+    const downloadIcon = iconSvg('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/>');
+    const checkoutButtonHtml = document.getElementById('checkoutBtn').innerHTML;
+
+    const money = (value) => '₱' + Number(value || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const formatQty = (value) => Number(value || 0).toLocaleString(undefined, {maximumFractionDigits: 2});
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
+    })[char]);
+    const isWeightUnit = (unit) => ['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'kilograms'].includes(String(unit || '').trim().toLowerCase());
+
+    function renderProducts() {
+        const search = document.getElementById('productSearch').value.trim().toLowerCase();
+        const rows = document.getElementById('productRows');
+        rows.innerHTML = '';
+
+        const visible = products.filter((product) => {
+            return [product.name, product.internal_reference, product.unit_type]
+                .some((value) => String(value || '').toLowerCase().includes(search));
+        });
+
+        if (!visible.length) {
+            rows.innerHTML = '<tr><td colspan="6" class="empty-state">No products match your search.</td></tr>';
+            return;
+        }
+
+        visible.forEach((product) => {
+            const row = document.createElement('tr');
+            row.className = product.stock <= 0 ? 'out' : '';
+            row.dataset.add = product.id;
+            const stockClass = product.stock <= 0 ? 'badge-danger' : product.stock <= 5 ? 'badge-warning' : 'badge-success';
+            row.innerHTML = `
+                <td class="strong">${escapeHtml(product.name)}</td>
+                <td>${escapeHtml(product.internal_reference)}</td>
+                <td class="right">${money(product.price)}</td>
+                <td class="right">${money(product.cost)}</td>
+                <td class="center"><span class="badge ${stockClass}">${formatQty(product.stock)}</span></td>
+                <td>${escapeHtml(product.unit_type || '-')}</td>`;
+            rows.appendChild(row);
+        });
+    }
+
+    function cartTotals() {
+        let subtotal = 0;
+        let units = 0;
+        cart.forEach((quantity, id) => {
+            const product = allProducts.find((item) => item.id === id);
+            if (!product) return;
+            subtotal += product.price * quantity;
+            units += quantity;
+        });
+        subtotal = Math.round(subtotal * 100) / 100;
+        units = Math.round(units * 100) / 100;
+        const discount = Math.min(Number(document.getElementById('discount').value) || 0, subtotal);
+        const total = Math.max(0, subtotal - discount);
+        const cash = Number(document.getElementById('cashAmount').value) || 0;
+        return { subtotal, discount, total, units, change: Math.max(0, cash - total) };
+    }
+
+    function renderCart() {
+        const container = document.getElementById('cartItems');
+        const totals = cartTotals();
+        container.innerHTML = '';
+
+        if (!cart.size) {
+            container.innerHTML = '<div class="empty-state">Tap a product to add it to this sale.</div>';
+        }
+
+        cart.forEach((quantity, id) => {
+            const product = allProducts.find((item) => item.id === id);
+            if (!product) return;
+            const row = document.createElement('div');
+            row.className = 'cart-item';
+            row.innerHTML = `
+                <div>
+                    <div class="cart-item-name">${escapeHtml(product.name)}</div>
+                    <div class="cart-item-price">${money(product.price)} x ${formatQty(quantity)}</div>
+                </div>
+                <div class="cart-item-actions">
+                    <div class="qty-controls">
+                        <button type="button" class="qty-btn" data-minus="${id}">${minusIcon}</button>
+                        <input type="number" class="qty-input" data-qty="${id}" min="${isWeightUnit(product.unit_type) ? '0.01' : '1'}" step="${isWeightUnit(product.unit_type) ? '0.01' : '1'}" max="${isWeightUnit(product.unit_type) ? product.stock : Math.floor(product.stock)}" value="${quantity}" aria-label="Quantity for ${escapeHtml(product.name)}">
+                        <button type="button" class="qty-btn" data-plus="${id}">${plusIcon}</button>
+                    </div>
+                    <strong>${money(product.price * quantity)}</strong>
+                </div>`;
+            container.appendChild(row);
+        });
+
+        document.getElementById('cartCount').textContent = formatQty(totals.units);
+        document.getElementById('subtotalText').textContent = money(totals.subtotal);
+        document.getElementById('discountText').textContent = '- '.concat(money(totals.discount));
+        document.getElementById('totalText').textContent = money(totals.total);
+        document.getElementById('changeText').textContent = money(totals.change);
+        document.getElementById('gcashAmount').textContent = money(totals.total);
+    }
+
+    function addToCart(id) {
+        const product = allProducts.find((item) => item.id === id);
+        if (!product) return;
+        if (product.stock <= 0) {
+            Swal.fire({ icon: 'warning', title: 'Out of stock', text: product.name + ' is no longer available.', timer: 1800, showConfirmButton: false });
+            return;
+        }
+        const current = cart.get(id) || 0;
+        const stockLimit = isWeightUnit(product.unit_type) ? product.stock : Math.floor(product.stock);
+        if (current >= stockLimit) {
+            Swal.fire({ icon: 'warning', title: 'Stock limit', text: 'Only ' + formatQty(stockLimit) + ' unit(s) of ' + product.name + ' are available.', timer: 2000, showConfirmButton: false });
+            return;
+        }
+        const increment = isWeightUnit(product.unit_type) ? 0.1 : 1;
+        cart.set(id, Math.min(Number((current + increment).toFixed(2)), stockLimit));
+        renderCart();
+    }
+
+    function setQuantity(id, next) {
+        const product = allProducts.find((item) => item.id === id);
+        if (!product) return;
+        const stockLimit = isWeightUnit(product.unit_type) ? product.stock : Math.floor(product.stock);
+        const qty = Number(Number(next).toFixed(2));
+        if (!Number.isFinite(qty) || qty <= 0) {
+            cart.delete(id);
+            renderCart();
+            return;
+        }
+        if (!isWeightUnit(product.unit_type) && Math.abs(qty - Math.round(qty)) > 0.000001) {
+            Swal.fire({ icon: 'warning', title: 'Whole numbers only', text: product.name + ' is sold in whole units.', timer: 1800, showConfirmButton: false });
+            renderCart();
+            return;
+        }
+        if (qty > stockLimit) {
+            cart.set(id, stockLimit);
+            Swal.fire({ icon: 'warning', title: 'Stock limit', text: 'Only ' + formatQty(stockLimit) + ' unit(s) available.' });
+            renderCart();
+            return;
+        }
+        cart.set(id, qty);
+        renderCart();
+    }
+
+    function changeQuantity(id, delta) {
+        const current = cart.get(id) || 0;
+        setQuantity(id, current + delta);
+    }
+
+    function toggleCashField() {
+        const method = document.getElementById('paymentMethod').value;
+        document.getElementById('cashGroup').style.display = method === 'cash' ? 'block' : 'none';
+        document.getElementById('gcashPanel').style.display = method === 'gcash' ? 'flex' : 'none';
+        clearCashError();
+        renderCart();
+    }
+
+    function clearCashError() {
+        const input = document.getElementById('cashAmount');
+        const err = document.getElementById('cashAmountError');
+        input.classList.remove('input-error');
+        if (err) err.textContent = '';
+    }
+
+    function reviewSale() {
+        clearCashError();
+        const items = [...cart.entries()].map(([id, quantity]) => ({ id, quantity }));
+        if (!items.length) {
+            window.swalTopRight({ icon: 'warning', title: 'Add at least one item before completing the sale.' });
+            return;
+        }
+
+        const invalidWhole = items.find(({ id, quantity }) => {
+            const product = allProducts.find((item) => item.id === id);
+            return product && !isWeightUnit(product.unit_type) && Math.abs(quantity - Math.round(quantity)) > 0.000001;
+        });
+
+        if (invalidWhole) {
+            const product = allProducts.find((item) => item.id === invalidWhole.id);
+            Swal.fire({ icon: 'warning', title: 'Whole numbers only', text: (product?.name || 'This item') + ' must be sold in whole units.' });
+            return;
+        }
+
+        const totals = cartTotals();
+        const method = document.getElementById('paymentMethod').value;
+        const cashInput = document.getElementById('cashAmount');
+        const cash = method === 'cash' ? Number(cashInput.value) || 0 : totals.total;
+        if (method === 'cash' && cashInput.value.trim() === '') {
+            cashInput.classList.add('input-error');
+            document.getElementById('cashAmountError').textContent = 'Cash received is required.';
+            cashInput.focus();
+            return;
+        }
+        if (cash < totals.total) {
+            cashInput.classList.add('input-error');
+            document.getElementById('cashAmountError').textContent = 'Cash received must cover the total.';
+            cashInput.focus();
+            return;
+        }
+
+        const customer = document.getElementById('customerName').value.trim() || 'Walk-in Customer';
+        const rows = items.map(({ id, quantity }) => {
+            const product = allProducts.find((item) => item.id === id);
+            return `<tr><td>${escapeHtml(product.name)}</td><td style="text-align:center;">${formatQty(quantity)}</td><td style="text-align:right;">${money(product.price * quantity)}</td></tr>`;
+        }).join('');
+
+        Swal.fire({
+            icon: 'question',
+            title: 'Review sale',
+            html: `
+                <p style="margin:0 0 10px;text-align:left;font-size:12px;color:#6b7280;">
+                    Customer: <strong>${escapeHtml(customer)}</strong><br>
+                    Payment: <strong>${escapeHtml(method.toUpperCase())}</strong>
+                </p>
+                <table class="receipt-table">
+                    <thead><tr><th style="text-align:left;">Item</th><th style="text-align:center;">Qty</th><th style="text-align:right;">Amount</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+                <div style="text-align:left;margin-top:10px;font-size:13px;">
+                    <div style="display:flex;justify-content:space-between;"><span>Subtotal</span><span>${money(totals.subtotal)}</span></div>
+                    <div style="display:flex;justify-content:space-between;"><span>Discount</span><span>- ${money(totals.discount)}</span></div>
+                    <div style="display:flex;justify-content:space-between;font-weight:800;"><span>Total</span><span>${money(totals.total)}</span></div>
+                    <div style="display:flex;justify-content:space-between;color:#6b7280;"><span>Cash</span><span>${money(cash)}</span></div>
+                    <div style="display:flex;justify-content:space-between;color:#6b7280;"><span>Change</span><span>${money(cash - totals.total)}</span></div>
+                </div>
+                <p style="margin:12px 0 0;font-size:12px;color:#6b7280;">Confirming will save the sale, update inventory, and open the receipt PDF in a new tab.</p>`,
+            width: 600,
+            showCancelButton: true,
+            confirmButtonText: 'Confirm sale',
+            cancelButtonText: 'Back to edit',
+            reverseButtons: true,
+        }).then((result) => {
+            if (result.isConfirmed) confirmSale(items);
+        });
+    }
+
+    async function confirmSale(items) {
+        const button = document.getElementById('checkoutBtn');
+        button.disabled = true;
+        button.textContent = 'Saving sale...';
+
+        const receiptTab = window.open('', '_blank');
+
+        try {
+            const response = await fetch('{{ route('pos.checkout') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                body: JSON.stringify({
+                    items,
+                    customer_name: document.getElementById('customerName').value.trim() || 'Walk-in Customer',
+                    discount: document.getElementById('discount').value,
+                    payment_method: document.getElementById('paymentMethod').value,
+                    cash_amount: document.getElementById('cashAmount').value,
+                }),
+            });
+            const data = await response.json();
+
+            if (!response.ok) {
+                if (receiptTab) receiptTab.close();
+                const message = data.errors
+                    ? Object.values(data.errors).flat().join('\n')
+                    : (data.message || 'The sale could not be completed.');
+                Swal.fire({ icon: 'error', title: 'Checkout failed', text: message, whitespace: 'pre-line' });
+                return;
+            }
+
+            const sale = data.sale;
+            const viewUrl = receiptUrl(sale.id, 'stream');
+            const downloadUrl = receiptUrl(sale.id, 'download');
+
+            if (receiptTab) {
+                receiptTab.location.href = viewUrl;
+            } else {
+                window.open(viewUrl, '_blank', 'noopener');
+            }
+
+            const result = await Swal.fire({
+                icon: 'success',
+                title: 'Sale completed',
+                html: `
+                    <p style="margin:0;">${escapeHtml(sale.invoice_number)} &bull; ${escapeHtml(sale.customer_name)}</p>
+                    <p style="margin:8px 0 0;font-size:12px;color:#6b7280;">Receipt opened in a new tab. Inventory and sales records are updated.</p>
+                    <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
+                        <a class="btn btn-view btn-sm" target="_blank" rel="noopener" href="${viewUrl}">${eyeIcon} View receipt again</a>
+                        <a class="btn btn-download btn-sm" href="${downloadUrl}">${downloadIcon} Download receipt</a>
+                    </div>`,
+                width: 480,
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+                confirmButtonText: 'Start new sale',
+            });
+            if (result.isConfirmed) {
+                if (document.fullscreenElement) {
+                    sessionStorage.setItem('posRestoreFullscreen', '1');
+                }
+                window.location.reload();
+            }
+        } catch (error) {
+            if (receiptTab) receiptTab.close();
+            Swal.fire({ icon: 'error', title: 'Connection error', text: 'Please try again.' });
+        } finally {
+            button.disabled = false;
+            button.innerHTML = checkoutButtonHtml;
+        }
+    }
+
+    document.getElementById('productGrid').addEventListener('click', (event) => {
+        const card = event.target.closest('[data-add]');
+        if (card) addToCart(Number(card.dataset.add));
+    });
+
+    const cartItemsEl = document.getElementById('cartItems');
+    cartItemsEl.addEventListener('click', (event) => {
+        const minus = event.target.closest('[data-minus]');
+        const plus = event.target.closest('[data-plus]');
+        if (minus) {
+            const product = allProducts.find((item) => item.id === Number(minus.dataset.minus));
+            changeQuantity(Number(minus.dataset.minus), isWeightUnit(product?.unit_type) ? -0.1 : -1);
+        }
+        if (plus) {
+            const product = allProducts.find((item) => item.id === Number(plus.dataset.plus));
+            changeQuantity(Number(plus.dataset.plus), isWeightUnit(product?.unit_type) ? 0.1 : 1);
+        }
+    });
+    cartItemsEl.addEventListener('change', (event) => {
+        const input = event.target.closest('[data-qty]');
+        if (input) setQuantity(Number(input.dataset.qty), input.value);
+    });
+    cartItemsEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && event.target.closest('[data-qty]')) {
+            event.preventDefault();
+            event.target.blur();
+        }
+    });
+
+    document.getElementById('productSearch').addEventListener('input', renderProducts);
+    document.getElementById('discount').addEventListener('input', renderCart);
+    document.getElementById('cashAmount').addEventListener('input', () => { clearCashError(); renderCart(); });
+    document.getElementById('paymentMethod').addEventListener('change', toggleCashField);
+    document.getElementById('clearCart').addEventListener('click', () => {
+        if (!cart.size) return;
+        Swal.fire({
+            icon: 'question',
+            title: 'Clear cart?',
+            text: 'All selected items will be removed.',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, clear it',
+        }).then((result) => {
+            if (result.isConfirmed) {
+                cart.clear();
+                renderCart();
+            }
+        });
+    });
+    document.getElementById('checkoutBtn').addEventListener('click', reviewSale);
+
+    // ---------- Register session handling ----------
+    let currentRegisterSession = null;
+
+    const openRegisterModal = document.getElementById('openRegisterModal');
+    const closeRegisterModal = document.getElementById('closeRegisterModal');
+    const cashInOutModal = document.getElementById('cashInOutModal');
+    const closeRegisterBtn = document.getElementById('closeRegisterBtn');
+    const openRegisterHeaderBtn = document.getElementById('openRegisterHeaderBtn');
+    const posLayout = document.getElementById('posLayout');
+    const posRegisterCard = document.getElementById('posRegisterCard');
+    const posRegisterActionButton = document.getElementById('posRegisterActionButton');
+    const checkoutButton = document.getElementById('checkoutBtn');
+
+    async function loadRegisterStatus() {
+        try {
+            const response = await fetch('{{ route('pos.register.status') }}', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            const data = await response.json();
+
+            currentRegisterSession = data.open ? data.session : null;
+
+            if (data.open) {
+                openRegisterModal.hidden = true;
+                if (openRegisterHeaderBtn) openRegisterHeaderBtn.style.display = 'none';
+                closeRegisterBtn.style.display = '';
+                checkoutButton.disabled = false;
+                if (posRegisterActionButton) posRegisterActionButton.textContent = 'Continue Selling';
+                if (posLayout) posLayout.hidden = true;
+                if (posRegisterCard) posRegisterCard.hidden = false;
+            } else {
+                openRegisterModal.hidden = true;
+                if (openRegisterHeaderBtn) openRegisterHeaderBtn.style.display = '';
+                closeRegisterBtn.style.display = 'none';
+                checkoutButton.disabled = true;
+                if (posLayout) posLayout.hidden = true;
+                if (posRegisterCard) posRegisterCard.hidden = false;
+                if (posRegisterActionButton) posRegisterActionButton.textContent = 'Open Register';
+                document.getElementById('previousClosingCash').textContent = money(data.previous_closing_cash || 0);
+            }
+        } catch (error) {
+            openRegisterModal.hidden = true;
+            if (openRegisterHeaderBtn) openRegisterHeaderBtn.style.display = '';
+            checkoutButton.disabled = true;
+            if (posLayout) posLayout.hidden = true;
+            if (posRegisterCard) posRegisterCard.hidden = false;
+            if (posRegisterActionButton) posRegisterActionButton.textContent = 'Open Register';
+        }
+    }
+
+    if (openRegisterHeaderBtn) {
+        openRegisterHeaderBtn.addEventListener('click', () => {
+            openRegisterModal.hidden = false;
+        });
+    }
+
+    posRegisterActionButton.addEventListener('click', () => {
+        if (currentRegisterSession) {
+            if (posRegisterCard) posRegisterCard.hidden = true;
+            if (posLayout) posLayout.hidden = false;
+        } else {
+            openRegisterModal.hidden = false;
+        }
+    });
+
+    const posCardMenuBtn = document.getElementById('posCardMenuBtn');
+    const posCardMenuDropdown = document.getElementById('posCardMenuDropdown');
+    posCardMenuBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const open = posCardMenuDropdown.hidden;
+        posCardMenuDropdown.hidden = !open;
+        posCardMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.addEventListener('click', (event) => {
+        if (!posCardMenuDropdown.hidden && !event.target.closest('.pos-card-menu')) {
+            posCardMenuDropdown.hidden = true;
+            posCardMenuBtn.setAttribute('aria-expanded', 'false');
+        }
+    });
+
+    document.getElementById('cancelOpenRegisterBtn').addEventListener('click', () => {
+        openRegisterModal.hidden = true;
+    });
+
+    document.getElementById('openRegisterBtn').addEventListener('click', async () => {
+        const openingCash = Number(document.getElementById('openingCash').value) || 0;
+        const openingNote = document.getElementById('openingNote').value.trim();
+
+        try {
+            const response = await fetch('{{ route('pos.register.open') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({ opening_cash: openingCash, opening_note: openingNote }),
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                Swal.fire({ icon: 'error', title: 'Unable to open register', text: data.message || 'Please try again.' });
+                return;
+            }
+            await loadRegisterStatus();
+            if (currentRegisterSession) {
+                if (posRegisterCard) posRegisterCard.hidden = true;
+                if (posLayout) posLayout.hidden = false;
+            }
+            Swal.fire({ icon: 'success', title: 'Register opened', timer: 1500, showConfirmButton: false });
+        } catch (error) {
+            Swal.fire({ icon: 'error', title: 'Unable to open register' });
+        }
+    });
+
+    closeRegisterBtn.addEventListener('click', async () => {
+        if (!currentRegisterSession) return;
+
+        try {
+            const ordersResponse = await fetch('{{ route('orders.data') }}?today=1', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            const ordersData = await ordersResponse.json();
+            const cashSales = (ordersData.orders || []).filter((order) => order.payment_method === 'cash');
+            const cashSalesTotal = cashSales.reduce((sum, order) => sum + Number(order.total || 0) - Number(order.refunded_total || 0), 0);
+            const expected = Number(currentRegisterSession.opening_cash || 0) + cashSalesTotal;
+
+            document.getElementById('closeRegisterSummary').textContent = (ordersData.summary?.orders_today || 0) + ' orders: ' + money(ordersData.summary?.sales_today || 0);
+            document.getElementById('expectedCash').textContent = money(expected);
+        } catch (error) {
+            document.getElementById('closeRegisterSummary').textContent = '0 orders: ₱0.00';
+            document.getElementById('expectedCash').textContent = money(currentRegisterSession.opening_cash || 0);
+        }
+
+        closeRegisterModal.hidden = false;
+    });
+
+    document.getElementById('discardCloseRegisterBtn').addEventListener('click', () => {
+        closeRegisterModal.hidden = true;
+    });
+
+    function updateDifference() {
+        const counted = Number(document.getElementById('countedCash').value) || 0;
+        const expectedText = document.getElementById('expectedCash').textContent.replace(/[^\d.]/g, '');
+        const expected = Number(expectedText) || 0;
+        const difference = counted - expected;
+        const el = document.getElementById('cashDifference');
+        el.textContent = money(difference);
+        el.style.color = difference < 0 ? '#dc2626' : (difference > 0 ? '#dc2626' : '#1f2937');
+    }
+
+    document.getElementById('countedCash').addEventListener('input', updateDifference);
+
+    document.getElementById('confirmCloseRegisterBtn').addEventListener('click', async () => {
+        if (!currentRegisterSession) return;
+        const countedCash = Number(document.getElementById('countedCash').value) || 0;
+        const closingNote = document.getElementById('closingNote').value.trim();
+
+        try {
+            const response = await fetch('{{ route('pos.register.close') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({
+                    session_id: currentRegisterSession.id,
+                    counted_cash: countedCash,
+                    closing_note: closingNote,
+                }),
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                Swal.fire({ icon: 'error', title: 'Unable to close register', text: data.message || 'Please try again.' });
+                return;
+            }
+            closeRegisterModal.hidden = true;
+            await loadRegisterStatus();
+            Swal.fire({ icon: 'success', title: 'Register closed', text: 'Difference: ' + money(data.difference), timer: 2000, showConfirmButton: false });
+        } catch (error) {
+            Swal.fire({ icon: 'error', title: 'Unable to close register' });
+        }
+    });
+
+    document.getElementById('printZReadingBtn').addEventListener('click', () => {
+        window.print();
+    });
+
+    // Lock checkout when register is closed.
+    const originalCheckout = window.checkoutLocked || false;
+    checkoutButton.addEventListener('click', (event) => {
+        if (!currentRegisterSession) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            openRegisterModal.hidden = false;
+        }
+    }, true);
+
+    function updateOpeningCashTotal() {
+        const paper = Number(document.getElementById('openingCashPaper')?.value) || 0;
+        const coins = Number(document.getElementById('openingCashCoins')?.value) || 0;
+        document.getElementById('openingCash').value = Number((paper + coins).toFixed(2));
+    }
+
+    function updateCountedCashTotal() {
+        const paper = Number(document.getElementById('countedCashPaper')?.value) || 0;
+        const coins = Number(document.getElementById('countedCashCoins')?.value) || 0;
+        document.getElementById('countedCash').value = Number((paper + coins).toFixed(2));
+        updateDifference();
+    }
+
+    ['openingCashPaper', 'openingCashCoins'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', updateOpeningCashTotal);
+    });
+
+    ['countedCashPaper', 'countedCashCoins'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', updateCountedCashTotal);
+    });
+
+    document.querySelectorAll('.clear-input-btn').forEach((button) => {
+        button.addEventListener('click', () => {
+            const input = document.getElementById(button.dataset.clear);
+            if (!input) return;
+            input.value = 0;
+            input.dispatchEvent(new Event('input'));
+        });
+    });
+
+    const peso = (value, min = 2) => '\u20b1' + Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: min, maximumFractionDigits: 2 });
+    const openingBalance = @json((float) $posRegister['opening_balance']);
+    const soldTotal = @json((float) $posRegister['sold_total']);
+    const soldOrders = @json((int) $posRegister['sold_orders']);
+
+    function renderPosRegisterStatsChart() {
+        const canvas = document.getElementById('posRegisterStatsChart');
+        const Chart = window.Chart;
+        if (!canvas || !Chart) return;
+        if (typeof Chart.getChart === 'function') {
+            const existing = Chart.getChart(canvas);
+            if (existing) existing.destroy();
+        }
+        new Chart(canvas, {
+            type: 'bar',
+            data: {
+                labels: ['Opening balance', 'Sold (' + soldOrders + ' orders)'],
+                datasets: [{
+                    label: 'Session summary',
+                    data: [openingBalance, soldTotal],
+                    backgroundColor: ['rgba(148, 163, 184, 0.75)', 'rgba(124, 58, 237, 0.75)'],
+                    borderColor: ['#94a3b8', '#7c3aed'],
+                    borderWidth: 1,
+                    borderRadius: 8,
+                    maxBarThickness: 42,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => peso(ctx.parsed && ctx.parsed.y),
+                        },
+                    },
+                },
+                scales: {
+                    x: { grid: { display: false }, ticks: { font: { size: 11 } } },
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            callback: (value) => peso(value, 0),
+                        },
+                    },
+                },
+            },
+        });
+    }
+
+    document.addEventListener('chartjs:ready', renderPosRegisterStatsChart);
+    document.addEventListener('DOMContentLoaded', renderPosRegisterStatsChart);
+    renderPosRegisterStatsChart();
+
+    const trendLabels = @json($posRegister['trend_labels']);
+    const trendValues = @json($posRegister['trend_values']);
+
+    function renderPosSalesSparkline() {
+        const canvas = document.getElementById('posSalesSparkline');
+        const Chart = window.Chart;
+        if (!canvas || !Chart) return;
+        if (typeof Chart.getChart === 'function') {
+            const existing = Chart.getChart(canvas);
+            if (existing) existing.destroy();
+        }
+        new Chart(canvas, {
+            type: 'line',
+            data: {
+                labels: trendLabels,
+                datasets: [{
+                    label: 'POS sales',
+                    data: trendValues,
+                    borderColor: '#7c566c',
+                    backgroundColor: 'rgba(124, 86, 108, 0.16)',
+                    borderWidth: 2,
+                    fill: 'origin',
+                    tension: 0.45,
+                    stepped: false,
+                    spanGaps: true,
+                    pointRadius: 3.5,
+                    pointHoverRadius: 5,
+                    pointBackgroundColor: '#7c566c',
+                    pointBorderColor: '#7c566c',
+                    pointHoverBackgroundColor: '#7c566c',
+                    pointBorderWidth: 0,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                layout: { padding: 0 },
+                interaction: { mode: 'nearest', intersect: false },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        enabled: true,
+                        displayColors: false,
+                        callbacks: {
+                            title: () => '',
+                            label: (ctx) => ctx.label + ': ' + peso(ctx.parsed && ctx.parsed.y),
+                        },
+                    },
+                },
+                scales: {
+                    x: { display: false, grid: { display: false, drawBorder: false }, border: { display: false } },
+                    y: { display: false, grid: { display: false, drawBorder: false }, border: { display: false } },
+                },
+            },
+        });
+    }
+
+    document.addEventListener('chartjs:ready', renderPosSalesSparkline);
+    document.addEventListener('DOMContentLoaded', renderPosSalesSparkline);
+    renderPosSalesSparkline();
+
+    loadRegisterStatus();
+
+    renderProducts();
+    toggleCashField();
+</script>
+@endpush
