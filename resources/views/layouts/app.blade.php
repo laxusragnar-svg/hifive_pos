@@ -6,6 +6,15 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <link rel="icon" type="image/png" href="{{ asset('img/hifive.png') }}">
     <title>@yield('title', 'Dashboard') - HIFIVE HARDWARE & CONSTRUCTION SUPPLIES</title>
+    @if (request()->routeIs('pos.*'))
+        <link rel="manifest" href="{{ route('pos.manifest') }}">
+        <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
+        <meta name="theme-color" content="#111827">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+        <meta name="apple-mobile-web-app-title" content="HiFive POS">
+    @endif
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>
@@ -199,6 +208,60 @@
         });
     </script>
 
-    @stack('scripts')
+    @if (request()->routeIs('pos.*'))
+        @php
+            $pwaScope = (rtrim(parse_url(route('pos.index'), PHP_URL_PATH) ?: '/pos', '/') ?: '/pos').'/';
+        @endphp
+        <script>
+            (function () {
+                let deferredPrompt = null;
+
+                const showInstallButton = () => {
+                    const button = document.getElementById('posInstallAppBtn');
+                    if (button && deferredPrompt) button.hidden = false;
+                };
+
+                window.addEventListener('beforeinstallprompt', function (event) {
+                    event.preventDefault();
+                    deferredPrompt = event;
+                    showInstallButton();
+                });
+
+                window.addEventListener('appinstalled', function () {
+                    deferredPrompt = null;
+                    const button = document.getElementById('posInstallAppBtn');
+                    if (button) button.hidden = true;
+                });
+
+                function setupPwa() {
+                    const button = document.getElementById('posInstallAppBtn');
+                    if (button) {
+                        showInstallButton();
+                        button.addEventListener('click', async function () {
+                            if (!deferredPrompt) return;
+                            deferredPrompt.prompt();
+                            await deferredPrompt.userChoice;
+                            deferredPrompt = null;
+                            button.hidden = true;
+                        });
+                    }
+
+                    if ('serviceWorker' in navigator) {
+                        navigator.serviceWorker.register(@json(route('pos.serviceWorker')), { scope: @json($pwaScope) }).catch(function () {});
+                    }
+                }
+
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', setupPwa);
+                } else {
+                    setupPwa();
+                }
+            })();
+        </script>
+    @endif
+
+    <div id="page-scripts">
+        @stack('scripts')
+    </div>
 </body>
 </html>

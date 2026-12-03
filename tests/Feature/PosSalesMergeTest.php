@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Product;
+use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -188,5 +189,65 @@ class PosSalesMergeTest extends TestCase
             ->assertJsonValidationErrors('items.0.quantity');
 
         $this->assertSame(5.0, $product->fresh()->stock);
+    }
+
+    public function test_pos_checkout_stores_the_optional_note(): void
+    {
+        $product = $this->product('Zinc Screws');
+
+        $this->actingAs($this->user('pos'))
+            ->postJson(route('pos.checkout'), [
+                'items' => [['id' => $product->id, 'quantity' => 1]],
+                'customer_name' => 'Walk-in Customer',
+                'note' => 'Deliver to site office',
+                'discount' => 0,
+                'payment_method' => 'cash',
+                'cash_amount' => 1000,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('sale.note', 'Deliver to site office');
+
+        $this->assertDatabaseHas('sales', [
+            'note' => 'Deliver to site office',
+        ]);
+    }
+
+    public function test_sales_daily_tab_only_shows_the_current_month_by_default(): void
+    {
+        $user = $this->user('sales');
+        $this->sale($user, 'INV-TODAY-1', 120, 'cash', now());
+        $this->sale($user, 'INV-TODAY-2', 80, 'gcash', now());
+        $this->sale($user, 'INV-LAST-MONTH', 45, 'cash', now()->startOfMonth()->subDay());
+
+        $this->actingAs($user)
+            ->get(route('sales.index', ['tab' => 'daily']))
+            ->assertOk()
+            ->assertSee('Daily Sales')
+            ->assertSee('value="'.now()->startOfMonth()->toDateString().'"', false)
+            ->assertSee('value="'.now()->toDateString().'"', false)
+            ->assertSee(now()->format('M d, Y'))
+            ->assertSee('₱200.00')
+            ->assertViewHas('dailySales', fn ($dailySales) => $dailySales->total() === 1
+                && (float) $dailySales->first()->cash_total === 200.0)
+            ->assertViewHas('dailyTotal', fn ($total) => (float) $total === 200.0);
+    }
+
+    private function sale(User $user, string $invoice, float $total, string $method, $createdAt): Sale
+    {
+        $sale = Sale::create([
+            'invoice_number' => $invoice,
+            'user_id' => $user->id,
+            'customer_name' => 'Walk-in Customer',
+            'subtotal' => $total,
+            'discount' => 0,
+            'total' => $total,
+            'cash_amount' => $total,
+            'change_amount' => 0,
+            'payment_method' => $method,
+        ]);
+
+        $sale->forceFill(['created_at' => $createdAt])->save();
+
+        return $sale;
     }
 }

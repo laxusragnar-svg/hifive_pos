@@ -497,6 +497,50 @@ a {
     color: var(--muted);
 }
 
+main.is-loading {
+    opacity: 0.55;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+}
+
+.pagination-btn.is-loading {
+    opacity: 0.55;
+    pointer-events: none;
+}
+
+.page-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+}
+
+.page-tab {
+    padding: 10px 18px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: #fff;
+    color: #475569;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.page-tab:hover {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+}
+
+.page-tab.is-active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+
+.tab-panel[hidden] {
+    display: none;
+}
+
 table {
     width: 100%;
     border-collapse: collapse;

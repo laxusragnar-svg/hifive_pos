@@ -60,6 +60,38 @@ class ReportController extends Controller
         return $this->output($pdf, $mode, 'pos-daily-'.$date);
     }
 
+    public function dailySales(Request $request, string $mode)
+    {
+        $from = $request->query('from') ?: now()->startOfMonth()->toDateString();
+        $to = $request->query('to') ?: now()->toDateString();
+
+        $rows = Sale::query()
+            ->when($from, fn ($query) => $query->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($query) => $query->whereDate('created_at', '<=', $to));
+
+        $driver = $rows->getConnection()->getDriverName();
+        $dateExpression = match ($driver) {
+            'pgsql' => 'CAST(created_at AS DATE)',
+            'sqlite' => "strftime('%Y-%m-%d', created_at)",
+            default => 'DATE(created_at)',
+        };
+
+        $rows = $rows
+            ->selectRaw("{$dateExpression} as sale_date, SUM(total) as cash_total")
+            ->groupByRaw($dateExpression)
+            ->orderByRaw("{$dateExpression} DESC")
+            ->get();
+
+        $pdf = Pdf::loadView('reports.daily-sales', [
+            'logo' => $this->logoData(),
+            'rows' => $rows,
+            'filters' => ['from' => $from, 'to' => $to],
+            'total' => $rows->sum('cash_total'),
+        ])->setPaper('a4', 'portrait');
+
+        return $this->output($pdf, $mode, 'sales-daily');
+    }
+
     public function stock(Request $request, string $mode)
     {
         $search = trim((string) $request->query('q', ''));

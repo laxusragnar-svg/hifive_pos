@@ -59,6 +59,7 @@ class ExpenseController extends Controller
 
         $itemSuggestions = Expense::query()
             ->select('item')
+            ->whereNotNull('item')
             ->distinct()
             ->orderBy('item')
             ->limit(100)
@@ -84,7 +85,7 @@ class ExpenseController extends Controller
         $data = $request->validate([
             'date' => ['required', 'date'],
             'category' => ['required', 'in:purchases,miscellaneous'],
-            'item' => ['required', 'string', 'max:255'],
+            'item' => ['nullable', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:100000000', 'decimal:0,2'],
             'reference' => ['nullable', 'string', 'max:255'],
             'inventory_document_id' => ['nullable', 'integer', 'exists:inventory_documents,id'],
@@ -107,6 +108,7 @@ class ExpenseController extends Controller
             $data['supplier_id'] = Supplier::whereRaw('LOWER(name) = ?', [mb_strtolower(trim($data['reference']))])->value('id');
         }
 
+        $data['item'] = $data['item'] ?? null;
         $data['reference'] = $data['reference'] ?? null;
         $data['notes'] = $data['notes'] ?? null;
         $data['user_id'] = $request->user()?->id;
@@ -121,7 +123,7 @@ class ExpenseController extends Controller
         ])->with('swal', [
             'icon' => 'success',
             'title' => 'Expense recorded',
-            'text' => $data['item'].' was added to '.($data['category'] === Expense::CATEGORY_PURCHASES ? 'Purchases' : 'Miscellaneous').'.',
+            'text' => ($data['item'] ?: 'Expense').' was added to '.($data['category'] === Expense::CATEGORY_PURCHASES ? 'Purchases' : 'Miscellaneous').'.',
         ]);
     }
 
@@ -133,7 +135,7 @@ class ExpenseController extends Controller
         return back()->with('swal', [
             'icon' => 'success',
             'title' => 'Expense removed',
-            'text' => $item.' was deleted.',
+            'text' => ($item ?: 'Expense').' was deleted.',
         ]);
     }
 

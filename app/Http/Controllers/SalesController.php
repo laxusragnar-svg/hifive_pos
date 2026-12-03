@@ -6,6 +6,8 @@ use App\Models\Sale;
 use App\Support\ChartData;
 use App\Support\Quantity;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 
 class SalesController extends Controller
 {
@@ -21,12 +23,16 @@ class SalesController extends Controller
      */
     private function reportData(Request $request): array
     {
+        $transactionQuery = $request->query();
+        unset($transactionQuery['daily_page']);
+        $transactionQuery['tab'] = 'transactions';
+
         $sales = $this->filtered($request)
             ->with('cashier:id,name')
             ->withSum('items as units_sold', 'quantity')
             ->latest()
             ->paginate(10)
-            ->withQueryString();
+            ->appends($transactionQuery);
 
         $matching = $this->filtered($request)->withSum('items as units_sold', 'quantity')->get();
         $summary = [
@@ -56,7 +62,32 @@ class SalesController extends Controller
             'to' => (string) $request->query('to', ''),
         ], fn ($value) => $value !== '');
 
-        return compact('sales', 'summary', 'chartSales', 'chartMethods', 'reportFilters');
+        $dailyRows = $this->dailySalesQuery($request)->get();
+        $dailyPerPage = 15;
+        $dailyPage = max(1, Paginator::resolveCurrentPage('daily_page'));
+        $dailyQuery = $request->query();
+        unset($dailyQuery['page'], $dailyQuery['daily_page']);
+        $dailyQuery['tab'] = 'daily';
+
+        $dailySales = new LengthAwarePaginator(
+            $dailyRows->forPage($dailyPage, $dailyPerPage)->values(),
+            $dailyRows->count(),
+            $dailyPerPage,
+            $dailyPage,
+            [
+                'path' => route('sales.index'),
+                'pageName' => 'daily_page',
+                'query' => $dailyQuery,
+            ]
+        );
+
+        $dailyTotal = Quantity::round($dailyRows->sum('cash_total'));
+        $dailyReportFilters = [
+            'from' => (string) ($request->query('from') ?: now()->startOfMonth()->toDateString()),
+            'to' => (string) ($request->query('to') ?: now()->toDateString()),
+        ];
+
+        return compact('sales', 'summary', 'chartSales', 'chartMethods', 'reportFilters', 'dailySales', 'dailyTotal', 'dailyReportFilters');
     }
 
     public function show(Sale $sale)
@@ -69,6 +100,7 @@ class SalesController extends Controller
                 'invoice_number' => $sale->invoice_number,
                 'created_at' => $sale->created_at->format('M d, Y h:i A'),
                 'customer_name' => $sale->customer_name,
+                'note' => $sale->note,
                 'cashier' => $sale->cashier->name ?? '-',
                 'payment_method' => $sale->payment_method,
                 'subtotal' => $sale->subtotal,
@@ -103,5 +135,26 @@ class SalesController extends Controller
             })
             ->when($from, fn ($query) => $query->whereDate('created_at', '>=', $from))
             ->when($to, fn ($query) => $query->whereDate('created_at', '<=', $to));
+    }
+
+    private function dailySalesQuery(Request $request)
+    {
+        $from = $request->query('from') ?: now()->startOfMonth()->toDateString();
+        $to = $request->query('to') ?: now()->toDateString();
+        $query = Sale::query()
+            ->when($from, fn ($query) => $query->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($query) => $query->whereDate('created_at', '<=', $to));
+
+        $driver = $query->getConnection()->getDriverName();
+        $dateExpression = match ($driver) {
+            'pgsql' => 'CAST(created_at AS DATE)',
+            'sqlite' => "strftime('%Y-%m-%d', created_at)",
+            default => 'DATE(created_at)',
+        };
+
+        return $query
+            ->selectRaw("{$dateExpression} as sale_date, SUM(total) as cash_total")
+            ->groupByRaw($dateExpression)
+            ->orderByRaw("{$dateExpression} DESC");
     }
 }

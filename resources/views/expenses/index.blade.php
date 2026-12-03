@@ -14,6 +14,25 @@
 @section('subheading', 'Track purchases and miscellaneous operating costs against sales')
 
 @section('content')
+    <div class="grid grid-4" style="margin-bottom:16px;">
+        <div class="card stat-card">
+            <div><div class="stat-label">Total Purchases</div><div class="stat-value">₱{{ number_format((float) $summary['purchases'], 2) }}</div><div class="stat-note">For selected date range</div></div>
+            <div class="stat-icon blue"><x-icon name="box" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Total Miscellaneous</div><div class="stat-value">₱{{ number_format((float) $summary['miscellaneous'], 2) }}</div><div class="stat-note">For selected date range</div></div>
+            <div class="stat-icon warning"><x-icon name="tag" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Overall Expenses</div><div class="stat-value">₱{{ number_format((float) $summary['overall'], 2) }}</div><div class="stat-note">Purchases + miscellaneous</div></div>
+            <div class="stat-icon red"><x-icon name="receipt" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Net Cash</div><div class="stat-value">₱{{ number_format((float) $summary['net'], 2) }}</div><div class="stat-note">Daily sales ₱{{ number_format((float) $summary['sales'], 2) }} minus expenses</div></div>
+            <div class="stat-icon {{ $netTone === 'success' ? 'green' : 'red' }}"><x-icon name="trend-up" size="20" /></div>
+        </div>
+    </div>
+
     <div class="expense-page-tabs" role="tablist" aria-label="Expense views">
         <button type="button" class="expense-page-tab is-active" data-expense-tab="records" aria-selected="true">Expense Records</button>
         <button type="button" class="expense-page-tab" data-expense-tab="quick" aria-selected="false">Quick Entry</button>
@@ -77,7 +96,7 @@
                                 <td>{{ $expense->date?->format('M d, Y') }}</td>
                                 <td><span class="badge badge-{{ $expense->category_tone }}">{{ $expense->category_label }}</span></td>
                                 <td>
-                                    <strong>{{ $expense->item }}</strong>
+                                    <strong>{{ $expense->item ?: '—' }}</strong>
                                     @if ($expense->notes)
                                         <br><span style="font-size:11px;color:#6b7280;">{{ $expense->notes }}</span>
                                     @endif
@@ -134,7 +153,7 @@
                             </select>
                         </div>
                         <div class="form-group expense-item-group">
-                            <label for="expense_item">Item / Description</label>
+                            <label for="expense_item">Item / Description (optional)</label>
                             <input
                                 id="expense_item"
                                 name="item"
@@ -145,7 +164,6 @@
                                 placeholder="Coco Lumber, Tubil / fuel, Labor..."
                                 autocomplete="off"
                                 maxlength="255"
-                                required
                             >
                             <datalist id="expenseItemSuggestions">
                                 @foreach ($itemSuggestions as $suggestion)
@@ -205,25 +223,6 @@
                     </div>
                 </form>
             </div>
-        </div>
-    </div>
-
-    <div class="grid grid-4" style="margin-top:16px;">
-        <div class="card stat-card">
-            <div><div class="stat-label">Total Purchases</div><div class="stat-value">₱{{ number_format((float) $summary['purchases'], 2) }}</div><div class="stat-note">For selected date range</div></div>
-            <div class="stat-icon blue"><x-icon name="box" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Total Miscellaneous</div><div class="stat-value">₱{{ number_format((float) $summary['miscellaneous'], 2) }}</div><div class="stat-note">For selected date range</div></div>
-            <div class="stat-icon warning"><x-icon name="tag" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Overall Expenses</div><div class="stat-value">₱{{ number_format((float) $summary['overall'], 2) }}</div><div class="stat-note">Purchases + miscellaneous</div></div>
-            <div class="stat-icon red"><x-icon name="receipt" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Net Cash</div><div class="stat-value">₱{{ number_format((float) $summary['net'], 2) }}</div><div class="stat-note">Daily sales ₱{{ number_format((float) $summary['sales'], 2) }} minus expenses</div></div>
-            <div class="stat-icon {{ $netTone === 'success' ? 'green' : 'red' }}"><x-icon name="trend-up" size="20" /></div>
         </div>
     </div>
 

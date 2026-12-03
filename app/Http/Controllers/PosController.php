@@ -12,6 +12,7 @@ use App\Models\StockMovement;
 use App\Support\ChartData;
 use App\Support\Quantity;
 use App\Support\StockLedger;
+use App\Support\ThermalReceipt;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -76,6 +77,7 @@ class PosController extends Controller
             'items.*.id' => ['required', 'integer', 'exists:products,id'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.01', 'max:999', 'decimal:0,2'],
             'customer_name' => ['nullable', 'string', 'max:100'],
+            'note' => ['nullable', 'string', 'max:500'],
             'discount' => ['nullable', 'numeric', 'min:0'],
             'payment_method' => ['required', 'in:cash,gcash,card'],
             'cash_amount' => ['nullable', 'numeric', 'min:0'],
@@ -152,6 +154,7 @@ class PosController extends Controller
                 'invoice_number' => $invoice,
                 'user_id' => $request->user()->id,
                 'customer_name' => $validated['customer_name'] ?? 'Walk-in Customer',
+                'note' => $validated['note'] ?? null,
                 'subtotal' => $subtotal,
                 'discount' => $discount,
                 'total' => $total,
@@ -192,10 +195,12 @@ class PosController extends Controller
                 'id' => $sale->id,
                 'invoice_number' => $sale->invoice_number,
                 'customer_name' => $sale->customer_name,
+                'note' => $sale->note,
                 'total' => $sale->total,
                 'payment_method' => $sale->payment_method,
                 'cash_amount' => $sale->cash_amount,
                 'change_amount' => $sale->change_amount,
+                'rawbt' => ThermalReceipt::base64($sale),
                 'items' => $sale->items->map(fn (SaleItem $item) => [
                     'name' => $item->product_name,
                     'quantity' => $item->quantity,

@@ -5,6 +5,7 @@
 @section('subheading', 'Select items from live inventory and complete a sale')
 
 @section('actions')
+    <button type="button" class="btn btn-outline btn-sm" id="posInstallAppBtn" hidden><x-icon name="download" /> Install app</button>
     <button type="button" class="btn btn-danger btn-sm" id="closeRegisterBtn" style="display:none;"><x-icon name="close" /> Close Register</button>
     <button type="button" class="btn btn-gcash btn-sm" data-fullscreen-toggle>
         <x-icon name="expand" class="enter-icon" />
@@ -121,6 +122,10 @@
                     <label for="customerName">Customer</label>
                     <input id="customerName" class="input" type="text" maxlength="100" placeholder="Walk-in Customer">
                 </div>
+                <div class="form-group">
+                    <label for="saleNote">Note (optional)</label>
+                    <textarea id="saleNote" class="input" rows="2" maxlength="500" placeholder="Add a note for this sale"></textarea>
+                </div>
 
                 <div style="border-top:1px solid var(--border);margin:8px 0 10px;"></div>
                 <div id="cartItems" class="cart-items"></div>
@@ -214,9 +219,7 @@
             </div>
             <div class="register-breakdown">
                 <div><span>Expected Cash</span><strong id="expectedCash">₱0.00</strong></div>
-                <div><span>Papel (Cash) <button type="button" class="clear-input-btn" data-clear="countedCashPaper">×</button></span><input id="countedCashPaper" type="number" class="input" min="0" step="0.01" value="0"></div>
-            <div><span>Sensilyo (Coins) <button type="button" class="clear-input-btn" data-clear="countedCashCoins">×</button></span><input id="countedCashCoins" type="number" class="input" min="0" step="0.01" value="0"></div>
-            <div><span>Counted Cash Total</span><input id="countedCash" type="number" class="input" min="0" step="0.01" value="0" readonly></div>
+                <div><span>Counted Cash</span><input id="countedCash" type="number" class="input" min="0" step="0.01" value="0"></div>
                 <div><span>Difference</span><strong id="cashDifference">₱0.00</strong></div>
                 <div class="register-difference-note is-balanced" id="cashDifferenceStatus">Balanced — cash tallies</div>
             </div>
@@ -241,6 +244,8 @@
     const products = @json($productData);
     const allProducts = @json($allProductData);
     const cart = new Map();
+    const PRODUCTS_PER_PAGE = 10;
+    let posProductPage = Math.max(1, Number(new URLSearchParams(window.location.search).get('product_page')) || 1);
     const receiptUrl = (id, mode) => '{{ route('pos.report.receipt', ['sale' => '__ID__', 'mode' => '__MODE__']) }}'
         .replace('__ID__', id)
         .replace('__MODE__', mode);
@@ -259,27 +264,91 @@
     })[char]);
     const isWeightUnit = (unit) => ['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'kilograms'].includes(String(unit || '').trim().toLowerCase());
 
+    function renderPosPagination(total, page, totalPages) {
+        const pagination = document.getElementById('posPagination');
+        if (!pagination) return;
+
+        const first = total ? ((page - 1) * PRODUCTS_PER_PAGE) + 1 : 0;
+        const last = Math.min(page * PRODUCTS_PER_PAGE, total);
+
+        let start = 1;
+        let end = totalPages;
+
+        if (totalPages > 5) {
+            start = Math.max(1, page - 2);
+            end = Math.min(totalPages, page + 2);
+
+            if (page <= 3) {
+                start = 1;
+                end = 5;
+            } else if (page >= totalPages - 2) {
+                start = totalPages - 4;
+                end = totalPages;
+            }
+        }
+
+        let links = '';
+
+        links += page > 1
+            ? `<button type="button" class="pagination-btn" data-pos-page="${page - 1}" aria-label="Previous page">&laquo;</button>`
+            : '<span class="pagination-btn disabled" aria-hidden="true">&laquo;</span>';
+
+        if (start > 1) {
+            if (start > 2) links += '<span class="pagination-ellipsis" aria-hidden="true">...</span>';
+            links += '<button type="button" class="pagination-btn" data-pos-page="1">1</button>';
+        }
+
+        for (let index = start; index <= end; index++) {
+            links += index === page
+                ? `<span class="pagination-btn active" aria-current="page">${index}</span>`
+                : `<button type="button" class="pagination-btn" data-pos-page="${index}">${index}</button>`;
+        }
+
+        if (end < totalPages) {
+            if (end < totalPages - 1) links += '<span class="pagination-ellipsis" aria-hidden="true">...</span>';
+            links += `<button type="button" class="pagination-btn" data-pos-page="${totalPages}">${totalPages}</button>`;
+        }
+
+        links += page < totalPages
+            ? `<button type="button" class="pagination-btn" data-pos-page="${page + 1}" aria-label="Next page">&raquo;</button>`
+            : '<span class="pagination-btn disabled" aria-hidden="true">&raquo;</span>';
+
+        pagination.innerHTML = `
+            <nav class="pagination-nav" aria-label="Pagination">
+                <div class="pagination-info">Showing ${first} to ${last} of ${total} results</div>
+                ${totalPages > 1 ? `<div class="pagination-links">${links}</div>` : ''}
+            </nav>`;
+    }
+
     function renderProducts() {
         const search = document.getElementById('productSearch').value.trim().toLowerCase();
         const rows = document.getElementById('productRows');
+        const pagination = document.getElementById('posPagination');
         rows.innerHTML = '';
 
-        const source = search ? allProducts : products;
-        const visible = source.filter((product) => {
+        const visible = allProducts.filter((product) => {
             if (!search) return true;
             return [product.name, product.internal_reference, product.unit_type]
                 .some((value) => String(value || '').toLowerCase().includes(search));
         });
 
-        const pagination = document.getElementById('posPagination');
+        const totalPages = Math.max(1, Math.ceil(visible.length / PRODUCTS_PER_PAGE));
+        posProductPage = Math.min(Math.max(1, posProductPage), totalPages);
+
         if (pagination) pagination.hidden = search !== '';
+
+        if (!search) renderPosPagination(visible.length, posProductPage, totalPages);
 
         if (!visible.length) {
             rows.innerHTML = '<tr><td colspan="6" class="empty-state">No products match your search.</td></tr>';
             return;
         }
 
-        visible.forEach((product) => {
+        const pageItems = search
+            ? visible
+            : visible.slice((posProductPage - 1) * PRODUCTS_PER_PAGE, posProductPage * PRODUCTS_PER_PAGE);
+
+        pageItems.forEach((product) => {
             const row = document.createElement('tr');
             row.className = product.stock <= 0 ? 'out' : '';
             row.dataset.add = product.id;
@@ -292,6 +361,20 @@
                 <td class="center"><span class="badge ${stockClass}">${formatQty(product.stock)}</span></td>
                 <td>${escapeHtml(product.unit_type || '-')}</td>`;
             rows.appendChild(row);
+        });
+    }
+
+    const posPaginationEl = document.getElementById('posPagination');
+    if (posPaginationEl) {
+        posPaginationEl.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-pos-page]');
+            if (!button) return;
+
+            posProductPage = Number(button.dataset.posPage) || 1;
+            renderProducts();
+
+            const panel = document.querySelector('.pos-products-panel');
+            if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
     }
 
@@ -456,6 +539,7 @@
         }
 
         const customer = document.getElementById('customerName').value.trim() || 'Walk-in Customer';
+        const note = document.getElementById('saleNote').value.trim();
         const rows = items.map(({ id, quantity }) => {
             const product = allProducts.find((item) => item.id === id);
             return `<tr><td>${escapeHtml(product.name)}</td><td style="text-align:center;">${formatQty(quantity)}</td><td style="text-align:right;">${money(product.price * quantity)}</td></tr>`;
@@ -467,7 +551,7 @@
             html: `
                 <p style="margin:0 0 10px;text-align:left;font-size:12px;color:#6b7280;">
                     Customer: <strong>${escapeHtml(customer)}</strong><br>
-                    Payment: <strong>${escapeHtml(method.toUpperCase())}</strong>
+                    Payment: <strong>${escapeHtml(method.toUpperCase())}</strong>${note ? `<br>Note: <strong>${escapeHtml(note)}</strong>` : ''}
                 </p>
                 <table class="receipt-table">
                     <thead><tr><th style="text-align:left;">Item</th><th style="text-align:center;">Qty</th><th style="text-align:right;">Amount</th></tr></thead>
@@ -509,6 +593,7 @@
                 body: JSON.stringify({
                     items,
                     customer_name: document.getElementById('customerName').value.trim() || 'Walk-in Customer',
+                    note: document.getElementById('saleNote').value.trim(),
                     discount: document.getElementById('discount').value,
                     payment_method: document.getElementById('paymentMethod').value,
                     cash_amount: document.getElementById('cashAmount').value,
@@ -627,9 +712,13 @@
         }
     });
 
-    document.getElementById('productSearch').addEventListener('input', renderProducts);
+    document.getElementById('productSearch').addEventListener('input', () => {
+        posProductPage = 1;
+        renderProducts();
+    });
     document.getElementById('posProductForm').addEventListener('submit', (event) => {
         event.preventDefault();
+        posProductPage = 1;
         renderProducts();
     });
     document.getElementById('discount').addEventListener('input', renderCart);
@@ -792,18 +881,21 @@
         if (!currentRegisterSession) return;
 
         try {
-            const ordersResponse = await fetch('{{ route('orders.data') }}?today=1', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-            const ordersData = await ordersResponse.json();
-            const cashSales = (ordersData.orders || []).filter((order) => order.payment_method === 'cash');
-            const cashSalesTotal = cashSales.reduce((sum, order) => sum + Number(order.total || 0) - Number(order.refunded_total || 0), 0);
-            const expected = Number(currentRegisterSession.opening_cash || 0) + cashSalesTotal;
+            const response = await fetch('{{ route('pos.register.status') }}', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            const data = await response.json();
 
-            document.getElementById('closeRegisterSummary').textContent = (ordersData.summary?.orders_today || 0) + ' orders: ' + money(ordersData.summary?.sales_today || 0);
-            document.getElementById('expectedCash').textContent = money(expected);
+            if (data.open && data.session) currentRegisterSession = data.session;
         } catch (error) {
-            document.getElementById('closeRegisterSummary').textContent = '0 orders: ₱0.00';
-            document.getElementById('expectedCash').textContent = money(currentRegisterSession.opening_cash || 0);
+            // Keep the last known session totals if the refresh fails.
         }
+
+        const totalSales = Number(currentRegisterSession.total_sales || 0);
+        const cashIn = Number(currentRegisterSession.cash_in_total || 0);
+        const cashOut = Number(currentRegisterSession.cash_out_total || 0);
+        const expected = Number(currentRegisterSession.opening_cash || 0) + totalSales + cashIn - cashOut;
+
+        document.getElementById('closeRegisterSummary').textContent = (currentRegisterSession.order_count || 0) + ' orders: ' + money(totalSales);
+        document.getElementById('expectedCash').textContent = money(expected);
 
         updateDifference();
         closeRegisterModal.hidden = false;
@@ -895,19 +987,8 @@
         document.getElementById('openingCash').value = Number((paper + coins).toFixed(2));
     }
 
-    function updateCountedCashTotal() {
-        const paper = Number(document.getElementById('countedCashPaper')?.value) || 0;
-        const coins = Number(document.getElementById('countedCashCoins')?.value) || 0;
-        document.getElementById('countedCash').value = Number((paper + coins).toFixed(2));
-        updateDifference();
-    }
-
     ['openingCashPaper', 'openingCashCoins'].forEach((id) => {
         document.getElementById(id)?.addEventListener('input', updateOpeningCashTotal);
-    });
-
-    ['countedCashPaper', 'countedCashCoins'].forEach((id) => {
-        document.getElementById(id)?.addEventListener('input', updateCountedCashTotal);
     });
 
     document.querySelectorAll('.clear-input-btn').forEach((button) => {

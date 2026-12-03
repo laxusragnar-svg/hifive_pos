@@ -3,8 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\Product;
-use App\Models\Sale;
-use App\Models\SaleItem;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -16,10 +14,10 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $accounts = [
-            ['name' => 'Admin User', 'email' => 'admin@pos.test', 'role' => 'admin'],
-            ['name' => 'Cashier User', 'email' => 'cashier@pos.test', 'role' => 'pos'],
-            ['name' => 'Inventory User', 'email' => 'inventory@pos.test', 'role' => 'inventory'],
-            ['name' => 'Sales User', 'email' => 'sales@pos.test', 'role' => 'sales'],
+            ['name' => 'Admin', 'email' => 'admin@hifive.com', 'role' => 'admin'],
+            ['name' => 'Cashier', 'email' => 'cashier@hifive.com', 'role' => 'pos'],
+            ['name' => 'Inventory Staff', 'email' => 'inventory@hifive.com', 'role' => 'inventory'],
+            ['name' => 'Sales Staff', 'email' => 'sales@hifive.com', 'role' => 'sales'],
         ];
 
         foreach ($accounts as $account) {
@@ -64,70 +62,8 @@ class DatabaseSeeder extends Seeder
 
         foreach ($products as $product) {
             $product['cost'] = round($product['price'] * 0.6, 2);
+            $product['is_active'] = true;
             Product::updateOrCreate(['name' => $product['name']], $product);
-        }
-
-        if (Sale::exists()) {
-            return;
-        }
-
-        $cashier = User::where('email', 'cashier@pos.test')->firstOrFail();
-        $samples = [
-            ['days' => 0, 'customer' => 'Walk-in Customer', 'discount' => 0, 'items' => [['Portland Cement 40kg', 5], ['Common Nails 2"', 2]]],
-            ['days' => 0, 'customer' => 'Juan D.', 'discount' => 50, 'items' => [['Cordless Drill 12V', 1], ['LED Bulb 12W', 4]]],
-            ['days' => 1, 'customer' => 'Walk-in Customer', 'discount' => 0, 'items' => [['Marine Plywood 1/4"', 3], ['Wood Screw 1"', 2]]],
-            ['days' => 2, 'customer' => 'Maria S.', 'discount' => 100, 'items' => [['Latex Paint White 4L', 2], ['Paint Roller 7"', 2]]],
-            ['days' => 3, 'customer' => 'Walk-in Customer', 'discount' => 0, 'items' => [['PVC Pipe 1/2"', 10], ['PVC Elbow 1/2"', 20]]],
-            ['days' => 5, 'customer' => 'Kim P.', 'discount' => 0, 'items' => [['Deformed Steel Bar 10mm', 8], ['Hollow Block 4"', 50]]],
-        ];
-
-        foreach ($samples as $index => $sample) {
-            $date = now()->subDays($sample['days'])->subMinutes($index * 37);
-            $subtotal = 0;
-            $lines = [];
-
-            foreach ($sample['items'] as [$name, $quantity]) {
-                $product = Product::where('name', $name)->firstOrFail();
-                $lineSubtotal = (float) $product->price * $quantity;
-                $subtotal += $lineSubtotal;
-                $lines[] = [
-                    'product' => $product,
-                    'quantity' => $quantity,
-                    'subtotal' => $lineSubtotal,
-                ];
-            }
-
-            $discount = (float) $sample['discount'];
-            $total = $subtotal - $discount;
-            $cash = ceil($total / 100) * 100;
-
-            $sale = new Sale([
-                'invoice_number' => sprintf('INV-%s-%04d', $date->format('Ymd'), $index + 1),
-                'user_id' => $cashier->id,
-                'customer_name' => $sample['customer'],
-                'subtotal' => $subtotal,
-                'discount' => $discount,
-                'total' => $total,
-                'cash_amount' => $cash,
-                'change_amount' => $cash - $total,
-                'payment_method' => 'cash',
-            ]);
-            $sale->created_at = $date;
-            $sale->updated_at = $date;
-            $sale->save();
-
-            foreach ($lines as $line) {
-                SaleItem::create([
-                    'sale_id' => $sale->id,
-                    'product_id' => $line['product']->id,
-                    'product_name' => $line['product']->name,
-                    'quantity' => $line['quantity'],
-                    'unit_price' => $line['product']->price,
-                    'subtotal' => $line['subtotal'],
-                ]);
-
-                $line['product']->decrement('stock', $line['quantity']);
-            }
         }
     }
 }

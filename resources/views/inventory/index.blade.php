@@ -19,6 +19,25 @@
         ])->values();
     @endphp
 
+    <div class="grid grid-4" style="margin-bottom:16px;">
+        <div class="card stat-card">
+            <div><div class="stat-label">Products</div><div class="stat-value">{{ $summary['products'] }}</div></div>
+            <div class="stat-icon blue"><x-icon name="box" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Units on hand</div><div class="stat-value">{{ \App\Support\Quantity::format($summary['units']) }}</div></div>
+            <div class="stat-icon"><x-icon name="layers" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Low stock</div><div class="stat-value">{{ $summary['low_stock'] }}</div><div class="stat-note">{{ $summary['out_of_stock'] }} out of stock</div></div>
+            <div class="stat-icon red"><x-icon name="alert" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Inventory value</div><div class="stat-value">₱{{ number_format((float) $summary['value'], 2) }}</div></div>
+            <div class="stat-icon green"><x-icon name="peso" size="20" /></div>
+        </div>
+    </div>
+
     <div class="card">
         <div class="card-header">
             <div><h2>Stock list</h2><p>Changes here are reflected immediately in the POS</p></div>
@@ -105,25 +124,6 @@
         @if ($products->hasPages())
             <div style="padding:16px 20px;">{{ $products->render() }}</div>
         @endif
-    </div>
-
-    <div class="grid grid-4" style="margin-top:16px;">
-        <div class="card stat-card">
-            <div><div class="stat-label">Products</div><div class="stat-value">{{ $summary['products'] }}</div></div>
-            <div class="stat-icon blue"><x-icon name="box" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Units on hand</div><div class="stat-value">{{ \App\Support\Quantity::format($summary['units']) }}</div></div>
-            <div class="stat-icon"><x-icon name="layers" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Low stock</div><div class="stat-value">{{ $summary['low_stock'] }}</div><div class="stat-note">{{ $summary['out_of_stock'] }} out of stock</div></div>
-            <div class="stat-icon red"><x-icon name="alert" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Inventory value</div><div class="stat-value">₱{{ number_format((float) $summary['value'], 2) }}</div></div>
-            <div class="stat-icon green"><x-icon name="peso" size="20" /></div>
-        </div>
     </div>
 
     <div class="panel-overlay" id="productPanel">

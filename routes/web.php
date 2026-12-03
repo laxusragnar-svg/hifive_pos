@@ -8,6 +8,7 @@ use App\Http\Controllers\InventoryDocumentController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PhysicalInventoryController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\PwaController;
 use App\Http\Controllers\RegisterController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SalesController;
@@ -18,6 +19,9 @@ Route::get('/', fn () => redirect()->route('dashboard'));
 Route::get('/ping', function () {
     return response('OK', 200);
 });
+
+Route::get('/pos-manifest.webmanifest', [PwaController::class, 'manifest'])->name('pos.manifest');
+Route::get('/pos-service-worker.js', [PwaController::class, 'serviceWorker'])->name('pos.serviceWorker');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -83,6 +87,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [SalesController::class, 'index'])->name('sales.index');
         Route::get('/reports/transactions/{mode}', [ReportController::class, 'transactions'])
             ->where('mode', 'stream|download|print')->name('sales.report.transactions');
+        Route::get('/reports/daily/{mode}', [ReportController::class, 'dailySales'])
+            ->where('mode', 'stream|download|print')->name('sales.report.daily');
         Route::get('/reports/receipt/{sale}/{mode}', [ReportController::class, 'receipt'])
             ->where('mode', 'stream|download|print')->name('sales.report.receipt');
         Route::get('/{sale}', [SalesController::class, 'show'])->name('sales.show');

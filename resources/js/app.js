@@ -65,6 +65,151 @@ window.swalTopRight = (options = {}) => Swal.fire({
     ...options,
 });
 
+let liveSearchToken = 0;
+let liveSearchController = null;
+
+function runPageScripts(doc) {
+    const scripts = [
+        ...doc.querySelectorAll('main script'),
+        ...doc.querySelectorAll('#page-scripts script'),
+    ].filter((script) => !script.src && (script.textContent || '').trim() !== '');
+
+    if (!scripts.length) return;
+
+    const pending = [];
+    const documentAdd = document.addEventListener;
+    const windowAdd = window.addEventListener;
+
+    const capture = (target, add) => function (type, listener, options) {
+        if (type === 'DOMContentLoaded' && typeof listener === 'function') {
+            pending.push({ target, listener });
+            return;
+        }
+
+        return add.call(this, type, listener, options);
+    };
+
+    document.addEventListener = capture(document, documentAdd);
+    window.addEventListener = capture(window, windowAdd);
+
+    try {
+        scripts.forEach((script) => {
+            const replacement = document.createElement('script');
+            replacement.textContent = '(function () {\n' + (script.textContent || '') + '\n})();';
+            document.body.appendChild(replacement);
+            replacement.remove();
+        });
+    } catch (error) {
+        console.warn('Could not run page scripts', error);
+    } finally {
+        document.addEventListener = documentAdd;
+        window.addEventListener = windowAdd;
+    }
+
+    pending.forEach(({ target, listener }) => {
+        try {
+            listener.call(target, new Event('DOMContentLoaded'));
+        } catch (error) {
+            console.warn('Page script init failed', error);
+        }
+    });
+}
+
+let paginationToken = 0;
+let paginationController = null;
+let ajaxPaginationBound = false;
+
+function isPaginationLink(link) {
+    if (!link || !link.matches('.pagination-nav a[href]')) return false;
+    if (link.closest('#posPagination')) return false;
+    if (link.closest('[data-no-ajax-pagination]')) return false;
+    if (link.target && link.target !== '_self') return false;
+    if (link.hasAttribute('download')) return false;
+
+    const url = new URL(link.href, window.location.href);
+
+    return url.origin === window.location.origin && (url.protocol === 'http:' || url.protocol === 'https:');
+}
+
+async function loadPageIntoMain(url, options = {}) {
+    const { push = true, source = null } = options;
+    const token = ++paginationToken;
+
+    if (paginationController) paginationController.abort();
+
+    const controller = new AbortController();
+    paginationController = controller;
+
+    const currentMain = document.querySelector('main');
+    if (currentMain) currentMain.classList.add('is-loading');
+    if (source) source.classList.add('is-loading');
+
+    try {
+        const response = await fetch(url.toString(), {
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' },
+            signal: controller.signal,
+            credentials: 'same-origin',
+        });
+
+        if (!response.ok) throw new Error('Pagination failed');
+        if (token !== paginationToken) return;
+
+        const html = await response.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const newMain = doc.querySelector('main');
+        const oldMain = document.querySelector('main');
+
+        if (!newMain || !oldMain) throw new Error('Missing main content');
+
+        oldMain.replaceWith(newMain);
+        runPageScripts(doc);
+
+        if (typeof window.initOdooSearch === 'function') window.initOdooSearch();
+        if (doc.title && doc.title !== document.title) document.title = doc.title;
+
+        if (push) {
+            history.pushState({}, '', url.toString());
+        } else {
+            history.replaceState({}, '', url.toString());
+        }
+
+        const top = newMain.getBoundingClientRect().top + window.scrollY - 90;
+        if (window.scrollY > top) {
+            window.scrollTo({ top: Math.max(top, 0), behavior: 'smooth' });
+        }
+    } catch (error) {
+        if (error.name === 'AbortError' || token !== paginationToken) return;
+
+        window.location.href = url.toString();
+    } finally {
+        if (token === paginationToken) {
+            document.querySelector('main')?.classList.remove('is-loading');
+            if (source) source.classList.remove('is-loading');
+        }
+    }
+}
+
+function initAjaxPagination() {
+    if (ajaxPaginationBound) return;
+    ajaxPaginationBound = true;
+
+    document.addEventListener('click', (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+        const link = event.target.closest('.pagination-nav a[href]');
+        if (!isPaginationLink(link)) return;
+
+        event.preventDefault();
+        loadPageIntoMain(new URL(link.href, window.location.href), { source: link });
+    });
+
+    window.addEventListener('popstate', () => {
+        loadPageIntoMain(new URL(window.location.href), { push: false });
+    });
+}
+
+initAjaxPagination();
+
 function initOdooSearch() {
     const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
@@ -111,16 +256,24 @@ function initOdooSearch() {
                 }
 
                 const searchId = input.id;
+                const requestQuery = input.value;
                 const url = new URL(form.action || window.location.href, window.location.href);
                 const params = new URLSearchParams(new FormData(form));
                 url.search = params.toString();
 
+                const token = ++liveSearchToken;
+                if (liveSearchController) liveSearchController.abort();
+                const controller = new AbortController();
+                liveSearchController = controller;
+
                 try {
                     const response = await fetch(url.toString(), {
                         headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        signal: controller.signal,
                     });
 
                     if (!response.ok) throw new Error('search failed');
+                    if (token !== liveSearchToken) return;
 
                     const html = await response.text();
                     const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -129,35 +282,40 @@ function initOdooSearch() {
 
                     if (!newMain || !oldMain) throw new Error('missing main');
 
+                    const currentInput = searchId ? document.getElementById(searchId) : document.querySelector('[data-search-input]');
+
+                    // If the user kept typing while this request was in flight, drop
+                    // the stale response and let the newer debounced search win.
+                    if (currentInput && currentInput.value !== requestQuery) return;
+
+                    // Keep exactly what the user typed (including trailing spaces)
+                    // instead of the server-trimmed value, and restore the caret.
+                    const typedValue = currentInput ? currentInput.value : requestQuery;
+                    const caret = currentInput && typeof currentInput.selectionStart === 'number'
+                        ? currentInput.selectionStart
+                        : typedValue.length;
+
                     oldMain.replaceWith(newMain);
 
-                    doc.querySelectorAll('script').forEach((script, index) => {
-                        if (script.src) return;
-
-                        try {
-                            const replacement = document.createElement('script');
-                            replacement.textContent = '(function () {\n' + (script.textContent || '') + '\n})();';
-                            document.body.appendChild(replacement);
-                        } catch (scriptError) {
-                            console.warn('Live search could not execute script ' + index, scriptError, (script.textContent || '').slice(0, 160));
-                        }
-                    });
-
-                    document.dispatchEvent(new Event('DOMContentLoaded'));
+                    runPageScripts(doc);
                     if (typeof window.initOdooSearch === 'function') window.initOdooSearch();
-                    history.replaceState({}, '', url);
+                    if (doc.title && doc.title !== document.title) document.title = doc.title;
+                    history.replaceState({}, '', url.toString());
 
                     const newInput = searchId ? document.getElementById(searchId) : document.querySelector('[data-search-input]');
                     if (newInput) {
+                        newInput.value = typedValue;
                         newInput.focus();
-                        const length = newInput.value.length;
+                        const position = Math.min(caret, typedValue.length);
                         try {
-                            newInput.setSelectionRange(length, length);
+                            newInput.setSelectionRange(position, position);
                         } catch (error) {
                             // Some input types do not support selection ranges.
                         }
                     }
                 } catch (error) {
+                    if (error.name === 'AbortError' || token !== liveSearchToken) return;
+
                     if (typeof form.requestSubmit === 'function') {
                         form.requestSubmit();
                     } else {

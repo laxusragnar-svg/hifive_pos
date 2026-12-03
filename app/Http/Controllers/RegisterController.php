@@ -15,6 +15,9 @@ class RegisterController extends Controller
     {
         $session = RegisterSession::where('status', 'open')->latest('id')->first();
         $previous = RegisterSession::where('status', 'closed')->latest('id')->first();
+        $sessionSales = $session
+            ? Sale::where('created_at', '>=', $session->opened_at)->get()
+            : collect();
 
         return response()->json([
             'open' => (bool) $session,
@@ -24,6 +27,8 @@ class RegisterController extends Controller
                 'opened_at' => $session->opened_at?->format('M d, Y h:i A'),
                 'cash_in_total' => Quantity::round($session->cash_in_total),
                 'cash_out_total' => Quantity::round($session->cash_out_total),
+                'total_sales' => Quantity::round($sessionSales->sum('total') - $sessionSales->sum('refunded_total')),
+                'order_count' => $sessionSales->count(),
             ] : null,
             'previous_closing_cash' => $previous ? Quantity::round($previous->counted_cash) : 0,
         ]);
@@ -76,12 +81,9 @@ class RegisterController extends Controller
             return response()->json(['message' => 'This register session is already closed.'], 422);
         }
 
-        $cashSales = Sale::where('payment_method', 'cash')
-            ->whereDate('created_at', '>=', $session->opened_at->toDateString())
-            ->where('created_at', '>=', $session->opened_at)
-            ->get();
+        $sessionSales = Sale::where('created_at', '>=', $session->opened_at)->get();
 
-        $totalSales = Quantity::round($cashSales->sum('total') - $cashSales->sum('refunded_total'));
+        $totalSales = Quantity::round($sessionSales->sum('total') - $sessionSales->sum('refunded_total'));
         $cashIn = Quantity::round($validated['cash_in_total'] ?? $session->cash_in_total);
         $cashOut = Quantity::round($validated['cash_out_total'] ?? $session->cash_out_total);
         $expected = Quantity::round($session->opening_cash + $totalSales + $cashIn - $cashOut);
@@ -96,7 +98,7 @@ class RegisterController extends Controller
             'cash_in_total' => $cashIn,
             'cash_out_total' => $cashOut,
             'total_sales' => $totalSales,
-            'order_count' => Sale::where('created_at', '>=', $session->opened_at)->count(),
+            'order_count' => $sessionSales->count(),
             'closing_note' => $validated['closing_note'] ?? null,
             'closed_at' => now(),
         ]);

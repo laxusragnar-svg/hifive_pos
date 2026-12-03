@@ -19,6 +19,25 @@
 @endsection
 
 @section('content')
+    <div class="grid grid-4" style="margin-bottom:16px;">
+        <div class="card stat-card">
+            <div><div class="stat-label">Total</div><div class="stat-value">{{ $counts['total'] }}</div></div>
+            <div class="stat-icon blue"><x-icon name="list" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Draft</div><div class="stat-value">{{ $counts['draft'] }}</div></div>
+            <div class="stat-icon muted"><x-icon name="edit" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Ready (To Do)</div><div class="stat-value">{{ $counts['ready'] }}</div></div>
+            <div class="stat-icon warning"><x-icon name="check" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Done</div><div class="stat-value">{{ $counts['done'] }}</div></div>
+            <div class="stat-icon success"><x-icon name="check" size="20" /></div>
+        </div>
+    </div>
+
     <div class="card">
         <div class="card-header">
             <div>
@@ -82,24 +101,5 @@
         @if ($documents->hasPages())
             <div class="card-body" style="padding-top:0;">{{ $documents->links() }}</div>
         @endif
-    </div>
-
-    <div class="grid grid-4" style="margin-top:16px;">
-        <div class="card stat-card">
-            <div><div class="stat-label">Total</div><div class="stat-value">{{ $counts['total'] }}</div></div>
-            <div class="stat-icon blue"><x-icon name="list" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Draft</div><div class="stat-value">{{ $counts['draft'] }}</div></div>
-            <div class="stat-icon muted"><x-icon name="edit" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Ready (To Do)</div><div class="stat-value">{{ $counts['ready'] }}</div></div>
-            <div class="stat-icon warning"><x-icon name="check" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Done</div><div class="stat-value">{{ $counts['done'] }}</div></div>
-            <div class="stat-icon success"><x-icon name="check" size="20" /></div>
-        </div>
     </div>
 @endsection

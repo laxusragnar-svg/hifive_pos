@@ -16,6 +16,9 @@
         <tr><td class="label-cell">Customer</td><td>{{ $sale->customer_name ?: 'Walk-in Customer' }}</td></tr>
         <tr><td class="label-cell">Cashier</td><td>{{ $sale->cashier->name ?? '-' }}</td></tr>
         <tr><td class="label-cell">Payment method</td><td>{{ ucfirst($sale->payment_method) }}</td></tr>
+        @if ($sale->note)
+            <tr><td class="label-cell">Note</td><td>{{ $sale->note }}</td></tr>
+        @endif
     </table>
 
     <div class="section-title">Items</div>

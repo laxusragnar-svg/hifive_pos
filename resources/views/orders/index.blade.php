@@ -31,7 +31,8 @@
                 <table class="orders-table">
                     <thead>
                         <tr>
-                            <th>Order #</th>
+                            <th>Receipt #</th>
+                            <th>Customer</th>
                             <th>Date & Time</th>
                             <th class="center">Items</th>
                             <th class="right">Total</th>
@@ -40,7 +41,7 @@
                         </tr>
                     </thead>
                     <tbody id="ordersTableBody">
-                        <tr><td colspan="6" class="empty-state">Loading orders...</td></tr>
+                        <tr><td colspan="7" class="empty-state">Loading orders...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -164,13 +165,14 @@
 
             ordersTableBody.innerHTML = '';
             if (!ordersState.orders.length) {
-                ordersTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">No orders found.</td></tr>';
+                ordersTableBody.innerHTML = '<tr><td colspan="7" class="empty-state">No orders found.</td></tr>';
             } else {
                 ordersState.orders.forEach((order) => {
                     const row = document.createElement('tr');
                     row.dataset.orderId = order.id;
                     row.innerHTML = `
                         <td><strong>${escapeHtml(order.invoice_number)}</strong></td>
+                        <td>${escapeHtml(order.customer_name || 'Walk-in')}</td>
                         <td>${escapeHtml(order.created_at)}</td>
                         <td class="center">${order.items_count}</td>
                         <td class="right"><strong>${money(order.total)}</strong></td>
@@ -185,7 +187,7 @@
             ordersPrev.disabled = (data.pagination?.current_page || 1) <= 1;
             ordersNext.disabled = (data.pagination?.current_page || 1) >= (data.pagination?.last_page || 1);
         } catch (error) {
-            ordersTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">Unable to load orders.</td></tr>';
+            ordersTableBody.innerHTML = '<tr><td colspan="7" class="empty-state">Unable to load orders.</td></tr>';
         }
     }
 
@@ -211,6 +213,7 @@
             <div style="margin-bottom:12px;">
                 <strong>${escapeHtml(order.invoice_number)}</strong>
                 <span style="color:#6b7280;font-size:12px;"> · ${escapeHtml(order.created_at)}</span>
+                <div style="margin-top:4px;">Customer: <strong>${escapeHtml(order.customer_name || 'Walk-in')}</strong></div>
                 <div style="margin-top:4px;"><span class="badge ${orderStatusClass(order.status)}">${escapeHtml(order.status_label)}</span></div>
             </div>
             <div class="table-wrap">
