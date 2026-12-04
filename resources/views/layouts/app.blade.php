@@ -8,7 +8,7 @@
     <title>@yield('title', 'Dashboard') - HIFIVE HARDWARE & CONSTRUCTION SUPPLIES</title>
     @if (request()->routeIs('pos.*'))
         <link rel="manifest" href="{{ route('pos.manifest', [], false) }}">
-        <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
+        <link rel="apple-touch-icon" href="{{ asset('pwa-icons/apple-touch-icon.png') }}">
         <meta name="theme-color" content="#111827">
         <meta name="mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-capable" content="yes">

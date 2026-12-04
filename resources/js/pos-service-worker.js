@@ -1,10 +1,10 @@
-const CACHE_NAME = 'hifive-pos-v1';
+const CACHE_NAME = 'hifive-pos-v2';
 const BASE = new URL('./', self.location.href).pathname;
 const PRECACHE = [
-    BASE + 'icons/pos-192.png',
-    BASE + 'icons/pos-512.png',
-    BASE + 'icons/pos-maskable-512.png',
-    BASE + 'icons/apple-touch-icon.png',
+    BASE + 'pwa-icons/pos-192.png',
+    BASE + 'pwa-icons/pos-512.png',
+    BASE + 'pwa-icons/pos-maskable-512.png',
+    BASE + 'pwa-icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -42,7 +42,7 @@ self.addEventListener('fetch', (event) => {
 
     const cacheable = [
         BASE + 'build/',
-        BASE + 'icons/',
+        BASE + 'pwa-icons/',
         BASE + 'img/',
     ].some((prefix) => url.pathname.startsWith(prefix));
 
