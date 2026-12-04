@@ -8,7 +8,7 @@
     <title>@yield('title', 'Dashboard') - HIFIVE HARDWARE & CONSTRUCTION SUPPLIES</title>
     @if (request()->routeIs('pos.*'))
         <link rel="manifest" href="{{ route('pos.manifest', [], false) }}">
-        <link rel="apple-touch-icon" href="{{ asset('pwa-icons/apple-touch-icon.png') }}">
+        <link rel="apple-touch-icon" href="{{ rtrim(request()->getBaseUrl(), '/') }}/pwa-icons/apple-touch-icon.png">
         <meta name="theme-color" content="#111827">
         <meta name="mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-capable" content="yes">
@@ -210,22 +210,16 @@
 
     @if (request()->routeIs('pos.*'))
         @php
-            $pwaScope = rtrim(parse_url(route('pos.index', [], false), PHP_URL_PATH) ?: '/pos', '/') ?: '/pos';
+            $pwaScope = (rtrim(parse_url(route('pos.index', [], false), PHP_URL_PATH) ?: '/pos', '/') ?: '/pos').'/';
             $pwaSwUrl = route('pos.serviceWorker', [], false);
         @endphp
         <script>
             (function () {
                 let deferredPrompt = null;
 
-                const showInstallButton = () => {
-                    const button = document.getElementById('posInstallAppBtn');
-                    if (button && deferredPrompt) button.hidden = false;
-                };
-
                 window.addEventListener('beforeinstallprompt', function (event) {
                     event.preventDefault();
                     deferredPrompt = event;
-                    showInstallButton();
                 });
 
                 window.addEventListener('appinstalled', function () {
@@ -237,13 +231,37 @@
                 function setupPwa() {
                     const button = document.getElementById('posInstallAppBtn');
                     if (button) {
-                        showInstallButton();
                         button.addEventListener('click', async function () {
-                            if (!deferredPrompt) return;
-                            deferredPrompt.prompt();
-                            await deferredPrompt.userChoice;
-                            deferredPrompt = null;
-                            button.hidden = true;
+                            if (deferredPrompt) {
+                                deferredPrompt.prompt();
+                                await deferredPrompt.userChoice.catch(() => null);
+                                deferredPrompt = null;
+                                button.hidden = true;
+                                return;
+                            }
+
+                            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+                            if (isStandalone) {
+                                Swal.fire({ icon: 'info', title: 'App already installed', text: 'You are using the installed app.' });
+                                return;
+                            }
+
+                            const secure = window.isSecureContext;
+                            const sw = ('serviceWorker' in navigator);
+                            let reason = '';
+                            if (!secure) {
+                                reason = 'Install requires HTTPS (or http://localhost). Current URL is not secure: ' + window.location.origin;
+                            } else if (!sw) {
+                                reason = 'Service workers are not supported in this browser.';
+                            } else {
+                                reason = 'Install prompt not ready. Open this POS page on HTTPS, then use browser menu: “Install app” / “Add to Home screen”. Also make sure it is not already installed.';
+                            }
+
+                            Swal.fire({
+                                icon: 'info',
+                                title: 'Install app',
+                                text: reason,
+                            });
                         });
                     }
 

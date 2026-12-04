@@ -5,7 +5,7 @@
 @section('subheading', 'Select items from live inventory and complete a sale')
 
 @section('actions')
-    <button type="button" class="btn btn-outline btn-sm" id="posInstallAppBtn" hidden><x-icon name="download" /> Install app</button>
+    <button type="button" class="btn btn-outline btn-sm" id="posInstallAppBtn"><x-icon name="download" /> Install app</button>
     <button type="button" class="btn btn-danger btn-sm" id="closeRegisterBtn" style="display:none;"><x-icon name="close" /> Close Register</button>
     <button type="button" class="btn btn-gcash btn-sm" data-fullscreen-toggle>
         <x-icon name="expand" class="enter-icon" />
