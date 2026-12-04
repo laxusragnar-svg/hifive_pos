@@ -7,7 +7,7 @@
     <link rel="icon" type="image/png" href="{{ asset('img/hifive.png') }}">
     <title>@yield('title', 'Dashboard') - HIFIVE HARDWARE & CONSTRUCTION SUPPLIES</title>
     @if (request()->routeIs('pos.*'))
-        <link rel="manifest" href="{{ route('pos.manifest') }}">
+        <link rel="manifest" href="{{ route('pos.manifest', [], false) }}">
         <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
         <meta name="theme-color" content="#111827">
         <meta name="mobile-web-app-capable" content="yes">
@@ -211,6 +211,7 @@
     @if (request()->routeIs('pos.*'))
         @php
             $pwaScope = (rtrim(parse_url(route('pos.index'), PHP_URL_PATH) ?: '/pos', '/') ?: '/pos').'/';
+            $pwaSwUrl = route('pos.serviceWorker', [], false);
         @endphp
         <script>
             (function () {
@@ -246,8 +247,10 @@
                         });
                     }
 
-                    if ('serviceWorker' in navigator) {
-                        navigator.serviceWorker.register(@json(route('pos.serviceWorker')), { scope: @json($pwaScope) }).catch(function () {});
+                    if ('serviceWorker' in navigator && window.isSecureContext) {
+                        navigator.serviceWorker.register(@json($pwaSwUrl), { scope: @json($pwaScope) }).catch(function (error) {
+                            console.warn('Service worker registration failed:', error);
+                        });
                     }
                 }
 

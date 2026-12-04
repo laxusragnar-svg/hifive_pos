@@ -59,7 +59,7 @@ class OrderController extends Controller
 
         $todayOrders = Sale::whereDate('created_at', today())->get();
         $customersToday = $todayOrders->pluck('customer_name')->filter()->unique()->count();
-        $salesToday = Quantity::round($todayOrders->sum('total'));
+        $salesToday = Quantity::round($todayOrders->sum('total') - $todayOrders->sum('refunded_total'));
         $refundedToday = Quantity::round($todayOrders->sum('refunded_total'));
 
         return response()->json([

@@ -23,7 +23,7 @@ class ChartData
         };
 
         $rows = (clone $query)
-            ->selectRaw("{$dateExpression} as chart_label, SUM(total) as chart_value")
+            ->selectRaw("{$dateExpression} as chart_label, SUM(total - COALESCE(refunded_total, 0)) as chart_value")
             ->where('created_at', '>=', now()->subDays($days - 1)->startOfDay())
             ->groupByRaw($dateExpression)
             ->orderByRaw($dateExpression)
@@ -100,7 +100,7 @@ class ChartData
         };
 
         $rows = (clone $query)
-            ->selectRaw("{$hourExpression} as chart_label, SUM(total) as chart_value")
+            ->selectRaw("{$hourExpression} as chart_label, SUM(total - COALESCE(refunded_total, 0)) as chart_value")
             ->whereDate('created_at', today())
             ->groupByRaw($hourExpression)
             ->orderByRaw($hourExpression)
@@ -120,7 +120,6 @@ class ChartData
             ];
         }
 
-        // pad to 30 points if needed
         while (count($result) < 30) {
             $i = count($result);
             $result[] = ['label' => 'H'.($i + 1), 'value' => $rows->isEmpty() ? ($sample[$i] ?? 100) : 0];

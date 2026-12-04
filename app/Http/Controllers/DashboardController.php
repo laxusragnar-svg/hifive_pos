@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Support\ChartData;
+use App\Support\Quantity;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
@@ -14,19 +15,20 @@ class DashboardController extends Controller
         $user = $request->user();
 
         $todaySales = Sale::whereDate('created_at', today());
+        $myTodaySales = Sale::where('user_id', $user->id)->whereDate('created_at', today());
         $stats = [
             'products' => Product::count(),
             'low_stock' => Product::active()->lowStock()->count(),
             'inventory_value' => Product::active()->get()->sum('stock_value'),
             'sales_today' => (clone $todaySales)->count(),
-            'revenue_today' => (clone $todaySales)->sum('total'),
+            'revenue_today' => Quantity::round((clone $todaySales)->sum('total') - (clone $todaySales)->sum('refunded_total')),
             'customers_today' => (clone $todaySales)->distinct('customer_name')->count('customer_name'),
             'sales_all' => Sale::count(),
-            'revenue_all' => Sale::sum('total'),
+            'revenue_all' => Quantity::round(Sale::sum('total') - Sale::sum('refunded_total')),
             'discounts_all' => Sale::sum('discount'),
             'out_of_stock' => Product::where('stock', 0)->count(),
-            'my_sales_today' => Sale::where('user_id', $user->id)->whereDate('created_at', today())->count(),
-            'my_revenue_today' => Sale::where('user_id', $user->id)->whereDate('created_at', today())->sum('total'),
+            'my_sales_today' => (clone $myTodaySales)->count(),
+            'my_revenue_today' => Quantity::round((clone $myTodaySales)->sum('total') - (clone $myTodaySales)->sum('refunded_total')),
         ];
 
         $recentSales = Sale::with('items')->latest()->take(6)->get();

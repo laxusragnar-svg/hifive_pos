@@ -67,8 +67,8 @@
 
     <div class="grid grid-3" style="margin-top:16px;">
         <div class="card stat-card">
-            <div><div class="stat-label">Customers Purchased Today</div><div class="stat-value" id="ordersCustomersToday">0</div></div>
-            <div class="stat-icon blue"><x-icon name="user" size="20" /></div>
+            <div><div class="stat-label">Transactions Today</div><div class="stat-value" id="ordersCustomersToday">0</div></div>
+            <div class="stat-icon blue"><x-icon name="receipt" size="20" /></div>
         </div>
         <div class="card stat-card">
             <div><div class="stat-label">Today's Orders Total</div><div class="stat-value" id="ordersSalesToday">₱0.00</div></div>
@@ -159,7 +159,7 @@
             const data = await response.json();
 
             ordersState.orders = data.orders || [];
-            ordersCustomersToday.textContent = data.summary?.customers_today ?? 0;
+            ordersCustomersToday.textContent = data.summary?.orders_today ?? 0;
             ordersSalesToday.textContent = money(data.summary?.sales_today ?? 0);
             ordersRefundedToday.textContent = money(data.summary?.refunded_today ?? 0);
 

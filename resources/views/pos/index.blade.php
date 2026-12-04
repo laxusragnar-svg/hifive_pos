@@ -255,6 +255,7 @@
     const plusIcon = iconSvg('<path d="M12 5v14"/><path d="M5 12h14"/>');
     const eyeIcon = iconSvg('<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.8"/>');
     const downloadIcon = iconSvg('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/>');
+    const printIcon = iconSvg('<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/>');
     const checkoutButtonHtml = document.getElementById('checkoutBtn').innerHTML;
 
     const money = (value) => '₱' + Number(value || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -564,7 +565,7 @@
                     <div style="display:flex;justify-content:space-between;color:#6b7280;"><span>Cash</span><span>${money(cash)}</span></div>
                     <div style="display:flex;justify-content:space-between;color:#6b7280;"><span>Change</span><span>${money(cash - totals.total)}</span></div>
                 </div>
-                <p style="margin:12px 0 0;font-size:12px;color:#6b7280;">Confirming will save the sale, update inventory, and open the receipt PDF in a new tab.</p>`,
+                <p style="margin:12px 0 0;font-size:12px;color:#6b7280;">Confirming will save the sale, update inventory, and open the receipt PDF.</p>`,
             width: 600,
             showCancelButton: true,
             confirmButtonText: 'Confirm sale',
@@ -573,6 +574,21 @@
         }).then((result) => {
             if (result.isConfirmed) confirmSale(items);
         });
+    }
+
+    function sendToRawBT(base64) {
+        if (!base64) return false;
+        try {
+            const iframe = document.createElement('iframe');
+            iframe.style.display = 'none';
+            iframe.src = 'rawbt:base64,' + base64;
+            document.body.appendChild(iframe);
+            setTimeout(() => iframe.remove(), 2000);
+            return true;
+        } catch (e) {
+            console.error('RawBT print failed:', e);
+            return false;
+        }
     }
 
     async function confirmSale(items) {
@@ -599,18 +615,22 @@
                     cash_amount: document.getElementById('cashAmount').value,
                 }),
             });
-            const data = await response.json();
+            const data = await response.json().catch(() => null);
 
             if (!response.ok) {
                 if (receiptTab) receiptTab.close();
-                const message = data.errors
+                const message = data?.errors
                     ? Object.values(data.errors).flat().join('\n')
-                    : (data.message || 'The sale could not be completed.');
-                Swal.fire({ icon: 'error', title: 'Checkout failed', text: message, whitespace: 'pre-line' });
+                    : (data?.message || 'The sale could not be completed.');
+                Swal.fire({ icon: 'error', title: 'Checkout failed', text: message });
                 return;
             }
 
-            const sale = data.sale;
+            const sale = data?.sale;
+            if (!sale) {
+                throw new Error('Invalid checkout response.');
+            }
+
             const viewUrl = receiptUrl(sale.id, 'stream');
             const downloadUrl = receiptUrl(sale.id, 'download');
 
@@ -620,19 +640,25 @@
                 window.open(viewUrl, '_blank', 'noopener');
             }
 
+            setTimeout(() => sendToRawBT(sale.rawbt), 600);
+
             const result = await Swal.fire({
                 icon: 'success',
                 title: 'Sale completed',
                 html: `
                     <p style="margin:0;">${escapeHtml(sale.invoice_number)} &bull; ${escapeHtml(sale.customer_name)}</p>
-                    <p style="margin:8px 0 0;font-size:12px;color:#6b7280;">Receipt opened in a new tab. Inventory and sales records are updated.</p>
+                    <p style="margin:8px 0 0;font-size:12px;color:#6b7280;">Receipt PDF opened. Bluetooth print sent to RawBT.</p>
                     <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
-                        <a class="btn btn-view btn-sm" target="_blank" rel="noopener" href="${viewUrl}">${eyeIcon} View receipt again</a>
-                        <a class="btn btn-download btn-sm" href="${downloadUrl}">${downloadIcon} Download receipt</a>
+                        <a class="btn btn-view btn-sm" target="_blank" rel="noopener" href="${viewUrl}">${eyeIcon} View receipt</a>
+                        <a class="btn btn-download btn-sm" href="${downloadUrl}">${downloadIcon} Download</a>
+                        <button type="button" class="btn btn-outline btn-sm" id="reprintRawbtBtn">${printIcon} Bluetooth reprint</button>
                     </div>`,
-                width: 480,
+                width: 520,
                 allowOutsideClick: false,
                 allowEscapeKey: false,
+                didOpen: () => {
+                    document.getElementById('reprintRawbtBtn')?.addEventListener('click', () => sendToRawBT(sale.rawbt));
+                },
                 confirmButtonText: 'Start new sale',
             });
             if (result.isConfirmed) {
@@ -643,7 +669,11 @@
             }
         } catch (error) {
             if (receiptTab) receiptTab.close();
-            Swal.fire({ icon: 'error', title: 'Connection error', text: 'Please try again.' });
+            console.error('Checkout error:', error);
+            const message = error?.message && error.message !== 'Invalid checkout response.'
+                ? error.message
+                : 'Sale could not be completed. Please check your connection and try again.';
+            Swal.fire({ icon: 'error', title: 'Checkout error', text: message });
         } finally {
             button.disabled = false;
             button.innerHTML = checkoutButtonHtml;

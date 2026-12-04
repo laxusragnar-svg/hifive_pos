@@ -11,6 +11,30 @@
     </div>
 
     <div class="tab-panel" data-sales-panel="transactions">
+    <div class="grid grid-4 mb-4">
+        <div class="card stat-card">
+            <div><div class="stat-label">Transactions</div><div class="stat-value">{{ $summary['transactions'] }}</div></div>
+            <div class="stat-icon blue"><x-icon name="receipt" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Revenue</div><div class="stat-value">₱{{ number_format((float) $summary['revenue'], 2) }}</div><div class="stat-note">For current filters</div></div>
+            <div class="stat-icon green"><x-icon name="peso" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Units sold</div><div class="stat-value">{{ $summary['units'] }}</div></div>
+            <div class="stat-icon"><x-icon name="package" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Today's revenue</div><div class="stat-value">₱{{ number_format((float) $summary['today'], 2) }}</div></div>
+            <div class="stat-icon blue"><x-icon name="trend-up" size="20" /></div>
+        </div>
+    </div>
+
+    <div class="chart-grid mb-4">
+        <x-chart title="Revenue Trend" prefix="₱" :labels="$chartSales['labels']" :values="$chartSales['values']" color="#7c3aed" />
+        <x-chart title="Revenue by Payment Method" prefix="₱" :labels="$chartMethods['labels']" :values="$chartMethods['values']" color="#7c3aed" />
+    </div>
+
     <div class="card mb-4">
         <div class="card-header">
             <div><h2>Transactions</h2><p>Click View details to see the itemized receipt</p></div>
@@ -77,30 +101,6 @@
         @endif
     </div>
 
-    <div class="grid grid-4 mb-4">
-        <div class="card stat-card">
-            <div><div class="stat-label">Transactions</div><div class="stat-value">{{ $summary['transactions'] }}</div></div>
-            <div class="stat-icon blue"><x-icon name="receipt" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Revenue</div><div class="stat-value">₱{{ number_format((float) $summary['revenue'], 2) }}</div><div class="stat-note">For current filters</div></div>
-            <div class="stat-icon green"><x-icon name="peso" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Units sold</div><div class="stat-value">{{ $summary['units'] }}</div></div>
-            <div class="stat-icon"><x-icon name="package" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Today's revenue</div><div class="stat-value">₱{{ number_format((float) $summary['today'], 2) }}</div></div>
-            <div class="stat-icon blue"><x-icon name="trend-up" size="20" /></div>
-        </div>
-    </div>
-
-    <div class="chart-grid mb-4">
-        <x-chart title="Revenue Trend" prefix="₱" :labels="$chartSales['labels']" :values="$chartSales['values']" color="#7c3aed" />
-        <x-chart title="Revenue by Payment Method" prefix="₱" :labels="$chartMethods['labels']" :values="$chartMethods['values']" color="#7c3aed" />
-    </div>
-
     <div class="card mb-4">
         <div class="card-header">
             <div><h2>Payment methods</h2><p>Revenue split for the current filters</p></div>
@@ -127,7 +127,7 @@
     <div class="tab-panel" data-sales-panel="daily" hidden>
         <div class="card mb-4">
             <div class="card-header">
-                <div><h2>Daily sales</h2><p>Total value of all sold items per day</p></div>
+                <div><h2>Daily sales</h2><p>Counted cash from closed register sessions per day</p></div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                     <a class="btn btn-view btn-sm" target="_blank" rel="noopener" href="{{ route('sales.report.daily', ['mode' => 'stream'] + $dailyReportFilters) }}"><x-icon name="receipt" /> View PDF</a>
                     <a class="btn btn-download btn-sm" href="{{ route('sales.report.daily', ['mode' => 'download'] + $dailyReportFilters) }}"><x-icon name="download" /> Download PDF</a>
@@ -153,21 +153,22 @@
             </div>
             <div class="table-wrap">
                 <table>
-                    <thead><tr><th>Date</th><th class="right">Cash</th></tr></thead>
+                    <thead><tr><th>Date</th><th class="right">Counted Cash</th><th class="right">Sales</th></tr></thead>
                     <tbody>
                         @forelse ($dailySales as $row)
                             <tr>
                                 <td>{{ \Illuminate\Support\Carbon::parse($row->sale_date)->format('M d, Y') }}</td>
                                 <td class="right"><strong>₱{{ number_format((float) $row->cash_total, 2) }}</strong></td>
+                                <td class="right">₱{{ number_format((float) ($row->sales_total ?? 0), 2) }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="2" class="empty-state">No sales recorded for this period.</td></tr>
+                            <tr><td colspan="3" class="empty-state">No closed register sessions for this period.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
-            <div style="padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--border);">
-                <span style="font-size:12px;color:#6b7280;font-weight:700;">Total</span>
+                <div style="padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--border);">
+                <span style="font-size:12px;color:#6b7280;font-weight:700;">Total counted cash</span>
                 <strong>₱{{ number_format((float) $dailyTotal, 2) }}</strong>
             </div>
             @if ($dailySales->hasPages())

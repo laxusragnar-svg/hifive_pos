@@ -65,19 +65,20 @@ class ReportController extends Controller
         $from = $request->query('from') ?: now()->startOfMonth()->toDateString();
         $to = $request->query('to') ?: now()->toDateString();
 
-        $rows = Sale::query()
-            ->when($from, fn ($query) => $query->whereDate('created_at', '>=', $from))
-            ->when($to, fn ($query) => $query->whereDate('created_at', '<=', $to));
+        $rows = \App\Models\RegisterSession::query()
+            ->where('status', 'closed')
+            ->when($from, fn ($query) => $query->whereDate('closed_at', '>=', $from))
+            ->when($to, fn ($query) => $query->whereDate('closed_at', '<=', $to));
 
         $driver = $rows->getConnection()->getDriverName();
         $dateExpression = match ($driver) {
-            'pgsql' => 'CAST(created_at AS DATE)',
-            'sqlite' => "strftime('%Y-%m-%d', created_at)",
-            default => 'DATE(created_at)',
+            'pgsql' => 'CAST(closed_at AS DATE)',
+            'sqlite' => "strftime('%Y-%m-%d', closed_at)",
+            default => 'DATE(closed_at)',
         };
 
         $rows = $rows
-            ->selectRaw("{$dateExpression} as sale_date, SUM(total) as cash_total")
+            ->selectRaw("{$dateExpression} as sale_date, SUM(counted_cash) as cash_total, SUM(total_sales) as sales_total")
             ->groupByRaw($dateExpression)
             ->orderByRaw("{$dateExpression} DESC")
             ->get();
