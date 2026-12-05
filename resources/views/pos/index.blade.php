@@ -1270,5 +1270,21 @@
 
     renderProducts();
     toggleCashField();
+
+    const posProductsFeedUrl = '{{ route('pos.products.feed') }}';
+
+    async function refreshPosProducts() {
+        const response = await fetch(posProductsFeedUrl, { headers: { 'Accept': 'application/json' } });
+        if (!response.ok) return;
+        const data = await response.json();
+        allProducts.splice(0, allProducts.length, ...data);
+        renderProducts();
+    }
+
+    window.addEventListener('storage', (event) => {
+        if (event.key === 'inventory:updated') {
+            refreshPosProducts();
+        }
+    });
 </script>
 @endpush

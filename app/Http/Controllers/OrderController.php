@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\Refund;
 use App\Models\RefundItem;
+use App\Models\RegisterSession;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\StockMovement;
@@ -199,6 +200,8 @@ class OrderController extends Controller
 
             $sale->save();
 
+            $this->syncClosedRegisterSession($sale, $refundTotal);
+
             return [
                 'sale' => $sale,
                 'refund_total' => $refundTotal,
@@ -211,5 +214,33 @@ class OrderController extends Controller
             'status' => $result['sale']->status,
             'status_label' => $result['sale']->status_label,
         ], 201);
+    }
+
+    private function syncClosedRegisterSession(Sale $sale, float $refundAmount): void
+    {
+        $session = RegisterSession::query()
+            ->where('status', 'closed')
+            ->where('opened_at', '<=', $sale->created_at)
+            ->where('closed_at', '>=', $sale->created_at)
+            ->latest('id')
+            ->first();
+
+        if (! $session) {
+            return;
+        }
+
+        $sessionSales = Sale::query()
+            ->where('created_at', '>=', $session->opened_at)
+            ->where('created_at', '<=', $session->closed_at)
+            ->get();
+
+        $session->total_sales = Quantity::round($sessionSales->sum('total') - $sessionSales->sum('refunded_total'));
+        $session->order_count = $sessionSales->count();
+        $session->counted_cash = Quantity::round((float) $session->counted_cash - $refundAmount);
+        $session->expected_cash = Quantity::round(
+            (float) $session->opening_cash + (float) $session->total_sales + (float) $session->cash_in_total - (float) $session->cash_out_total
+        );
+        $session->difference = Quantity::round((float) $session->counted_cash - (float) $session->expected_cash);
+        $session->save();
     }
 }

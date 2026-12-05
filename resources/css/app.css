@@ -1652,6 +1652,7 @@ body.pos-fullscreen .gcash-qr {
 }
 .doc-table { min-width: 860px; }
 .doc-table th { white-space: nowrap; }
+.doc-table td { vertical-align: top; }
 .doc-product-cell { min-width: 260px; }
 .doc-ref { color: #94a3b8; font-size: 10px; font-weight: 700; letter-spacing: 0.05em; }
 .doc-stock { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; font-weight: 600; }

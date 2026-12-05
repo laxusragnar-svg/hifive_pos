@@ -29,7 +29,7 @@
         @if ($readOnly)
             {{ $item?->description ?: '—' }}
         @else
-            <input type="text" class="input" name="items[{{ $index }}][description]" value="{{ old('items.'.$index.'.description', $item?->description) }}" placeholder="Description" maxlength="255">
+            <input type="text" class="input" data-description name="items[{{ $index }}][description]" value="{{ old('items.'.$index.'.description', $item?->description) }}" placeholder="Description" maxlength="255">
         @endif
     </td>
     <td class="right">

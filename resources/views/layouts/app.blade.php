@@ -210,7 +210,7 @@
 
     @if (request()->routeIs('pos.*'))
         @php
-            $pwaScope = (rtrim(parse_url(route('pos.index', [], false), PHP_URL_PATH) ?: '/pos', '/') ?: '/pos').'/';
+            $pwaScope = rtrim(parse_url(route('pos.index', [], false), PHP_URL_PATH) ?: '/pos', '/') ?: '/pos';
             $pwaSwUrl = route('pos.serviceWorker', [], false);
         @endphp
         <script>

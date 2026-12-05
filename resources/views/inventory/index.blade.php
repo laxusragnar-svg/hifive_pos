@@ -21,19 +21,19 @@
 
     <div class="grid grid-4" style="margin-bottom:16px;">
         <div class="card stat-card">
-            <div><div class="stat-label">Products</div><div class="stat-value">{{ $summary['products'] }}</div></div>
+            <div><div class="stat-label">Products</div><div class="stat-value" id="statProducts">{{ $summary['products'] }}</div></div>
             <div class="stat-icon blue"><x-icon name="box" size="20" /></div>
         </div>
         <div class="card stat-card">
-            <div><div class="stat-label">Units on hand</div><div class="stat-value">{{ \App\Support\Quantity::format($summary['units']) }}</div></div>
+            <div><div class="stat-label">Units on hand</div><div class="stat-value" id="statUnits">{{ \App\Support\Quantity::format($summary['units']) }}</div></div>
             <div class="stat-icon"><x-icon name="layers" size="20" /></div>
         </div>
         <div class="card stat-card">
-            <div><div class="stat-label">Low stock</div><div class="stat-value">{{ $summary['low_stock'] }}</div><div class="stat-note">{{ $summary['out_of_stock'] }} out of stock</div></div>
+            <div><div class="stat-label">Low stock</div><div class="stat-value" id="statLowStock">{{ $summary['low_stock'] }}</div><div class="stat-note" id="statOutOfStock">{{ $summary['out_of_stock'] }} out of stock</div></div>
             <div class="stat-icon red"><x-icon name="alert" size="20" /></div>
         </div>
         <div class="card stat-card">
-            <div><div class="stat-label">Inventory value</div><div class="stat-value">₱{{ number_format((float) $summary['value'], 2) }}</div></div>
+            <div><div class="stat-label">Inventory value</div><div class="stat-value" id="statValue">₱{{ number_format((float) $summary['value'], 2) }}</div></div>
             <div class="stat-icon green"><x-icon name="peso" size="20" /></div>
         </div>
     </div>
@@ -43,6 +43,7 @@
             <div><h2>Stock list</h2><p>Changes here are reflected immediately in the POS</p></div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <a href="{{ route('inventory.physical.index') }}" class="btn btn-outline"><x-icon name="package" /> Physical inventory</a>
+                <button type="button" id="openImport" class="btn btn-outline"><x-icon name="download" /> Import</button>
                 <button type="button" id="openAdd" class="btn btn-primary"><x-icon name="plus" /> Add item</button>
             </div>
         </div>
@@ -89,41 +90,15 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse ($products as $product)
-                        <tr>
-                            <td><strong>{{ $product->name }}</strong></td>
-                            <td>{{ $product->internal_reference }}</td>
-                            <td class="right">₱{{ number_format((float) $product->price, 2) }}</td>
-                            <td class="right">₱{{ number_format((float) $product->cost, 2) }}</td>
-                            <td class="center"><strong>{{ $product->stock }}</strong></td>
-                            <td>{{ $product->unit_type }}</td>
-                            <td class="center">{{ $product->reorder_level }}</td>
-                            <td>
-                                @if (! $product->is_active)
-                                    <span class="badge badge-muted">Inactive</span>
-                                @elseif ($product->stock <= 0)
-                                    <span class="badge badge-danger">Out of stock</span>
-                                @elseif ($product->is_low_stock)
-                                    <span class="badge badge-warning">Low stock</span>
-                                @else
-                                    <span class="badge badge-success">In stock</span>
-                                @endif
-                            </td>
-                            <td style="text-align:right;white-space:nowrap;">
-                                <button type="button" class="btn btn-outline btn-sm" data-action="edit" data-id="{{ $product->id }}"><x-icon name="edit" /> Edit</button>
-                                <button type="button" class="btn btn-dark btn-sm" data-action="restock" data-id="{{ $product->id }}"><x-icon name="restock" /> Restock</button>
-                                <button type="button" class="btn btn-danger btn-sm" data-action="delete" data-id="{{ $product->id }}"><x-icon name="trash" /> Delete</button>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="9" class="empty-state">No products found.</td></tr>
-                    @endforelse
+                    @include('inventory._rows', ['products' => $products])
                 </tbody>
             </table>
         </div>
-        @if ($products->hasPages())
-            <div style="padding:16px 20px;">{{ $products->render() }}</div>
-        @endif
+        <div id="inventoryPagination">
+            @if ($products->hasPages())
+                <div style="padding:16px 20px;">{{ $products->render() }}</div>
+            @endif
+        </div>
     </div>
 
     <div class="panel-overlay" id="productPanel">
@@ -210,11 +185,45 @@
             </div>
         </aside>
     </div>
+    <div class="panel-overlay" id="importPanel">
+        <aside class="side-panel">
+            <div class="panel-head">
+                <h3>Bulk import items</h3>
+                <button type="button" class="panel-close" id="closeImport"><x-icon name="close" size="18" /></button>
+            </div>
+            <div class="panel-body">
+                <form id="importForm" enctype="multipart/form-data">
+                    <div class="form-group">
+                        <label for="importFile">CSV or Excel file</label>
+                        <input id="importFile" name="file" class="input" type="file" accept=".csv,.txt,.xlsx" required>
+                        <p class="field-error" id="importError"></p>
+                    </div>
+                    <p style="font-size:12px;color:#6b7280;line-height:1.6;">
+                        Columns: Item Name, Internal Reference, Sales Price, Cost, Quantity on Hand, Unit.
+                        Items are matched by Internal Reference: existing ones are updated, new references are added.
+                    </p>
+                    <div class="panel-actions" style="justify-content:space-between;">
+                        <a href="{{ route('inventory.products.import.template') }}" class="btn btn-outline"><x-icon name="download" /> Template</a>
+                        <div style="display:flex;gap:8px;">
+                            <button type="button" class="btn btn-outline" id="cancelImport"><x-icon name="close" /> Cancel</button>
+                            <button type="submit" class="btn btn-primary" id="importSubmit"><x-icon name="save" /> Import</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </aside>
+    </div>
 @endsection
 
 @push('scripts')
 <script>
-    const products = @json($productData->values());
+    let products = @json($productData->values());
+    const inventoryListUrl = '{{ route('inventory.products.list') }}';
+    const importUrl = '{{ route('inventory.products.import') }}';
+    const importPanel = document.getElementById('importPanel');
+    const importForm = document.getElementById('importForm');
+    const importError = document.getElementById('importError');
+    const importSubmit = document.getElementById('importSubmit');
     const panel = document.getElementById('productPanel');
     const form = document.getElementById('productForm');
     const storeUrl = '{{ route('inventory.products.store') }}';
@@ -322,6 +331,104 @@
         }
 
         Swal.fire({ icon: 'error', title: 'Could not update stock' });
+    });
+
+    function closeImport() {
+        importPanel.classList.remove('show');
+        importForm.reset();
+        importError.textContent = '';
+    }
+
+    document.getElementById('openImport').addEventListener('click', () => {
+        importError.textContent = '';
+        importPanel.classList.add('show');
+    });
+    document.getElementById('closeImport').addEventListener('click', closeImport);
+    document.getElementById('cancelImport').addEventListener('click', closeImport);
+    importPanel.addEventListener('click', (event) => {
+        if (event.target === importPanel) closeImport();
+    });
+
+    function escapeHtml(value) {
+        const div = document.createElement('div');
+        div.textContent = value;
+        return div.innerHTML;
+    }
+
+    async function refreshInventory() {
+        const params = new URLSearchParams(window.location.search);
+        params.delete('page');
+        const query = params.toString();
+        const response = await fetch(inventoryListUrl + (query ? '?' + query : ''), {
+            headers: { 'Accept': 'application/json' },
+        });
+        if (!response.ok) return;
+
+        const data = await response.json();
+        products = data.products;
+        document.querySelector('tbody').innerHTML = data.rows;
+        document.getElementById('inventoryPagination').innerHTML = data.pagination
+            ? '<div style="padding:16px 20px;">' + data.pagination + '</div>'
+            : '';
+        document.getElementById('statProducts').textContent = data.stats.products;
+        document.getElementById('statUnits').textContent = data.stats.units;
+        document.getElementById('statLowStock').textContent = data.stats.low_stock;
+        document.getElementById('statOutOfStock').textContent = data.stats.out_of_stock + ' out of stock';
+        document.getElementById('statValue').textContent = data.stats.value;
+    }
+
+    importForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        importError.textContent = '';
+
+        const fileInput = document.getElementById('importFile');
+        if (!fileInput.files.length) {
+            importError.textContent = 'Choose a file to import.';
+            return;
+        }
+
+        const body = new FormData();
+        body.append('file', fileInput.files[0]);
+
+        importSubmit.disabled = true;
+
+        try {
+            const response = await fetch(importUrl, {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body,
+            });
+            const data = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                importError.textContent = data.message || 'Import failed. Please check the file.';
+                return;
+            }
+
+            closeImport();
+            await refreshInventory();
+            try {
+                localStorage.setItem('inventory:updated', String(Date.now()));
+            } catch (error) {
+                // Ignore storage failures (private mode); the POS still refreshes on reload.
+            }
+
+            if (data.errors && data.errors.length) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: data.message,
+                    html: '<div style="text-align:left;font-size:13px;">'
+                        + data.errors.map((error) => '<div>' + escapeHtml(error) + '</div>').join('')
+                        + '</div>',
+                });
+            } else {
+                swalToast.fire({ icon: 'success', title: data.message });
+            }
+        } catch (error) {
+            importError.textContent = 'Import failed. Please try again.';
+        } finally {
+            importSubmit.disabled = false;
+        }
     });
 
     document.querySelector('tbody').addEventListener('click', (event) => {

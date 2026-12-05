@@ -9,15 +9,14 @@ class PwaController extends Controller
     public function manifest(): Response
     {
         $startPath = $this->posPath();
-        $scope = $startPath.'/';
 
         return response()->json([
-            'id' => $scope,
+            'id' => $startPath,
             'name' => 'HiFive POS',
             'short_name' => 'HiFive POS',
             'description' => 'HiFive Hardware & Construction Supplies point of sale',
-            'start_url' => $scope,
-            'scope' => $scope,
+            'start_url' => $startPath,
+            'scope' => $startPath,
             'display' => 'standalone',
             'orientation' => 'any',
             'background_color' => '#f8fafc',
@@ -74,12 +73,10 @@ class PwaController extends Controller
             abort(404);
         }
 
-        $scope = $this->posPath().'/';
-
         return response(file_get_contents($source), 200, [
             'Content-Type' => 'application/javascript; charset=utf-8',
             'Cache-Control' => 'no-cache, no-store, must-revalidate',
-            'Service-Worker-Allowed' => $scope,
+            'Service-Worker-Allowed' => '/',
         ]);
     }
 

@@ -3,9 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
-use App\Models\RegisterSession;
 use App\Models\Refund;
 use App\Models\RefundItem;
+use App\Models\RegisterSession;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\StockMovement;
@@ -68,6 +68,15 @@ class PosController extends Controller
                 'register_closing' => $registerActivity['closing'],
             ],
         ]);
+    }
+
+    public function productsFeed()
+    {
+        return response()->json(
+            Product::active()->orderBy('id')->get()
+                ->map(fn (Product $product) => $this->productPayload($product))
+                ->values()
+        );
     }
 
     public function checkout(Request $request)
@@ -386,5 +395,18 @@ class PosController extends Controller
             'status' => $result['sale']->status,
             'status_label' => $result['sale']->status_label,
         ], 201);
+    }
+
+    private function productPayload(Product $product): array
+    {
+        return [
+            'id' => $product->id,
+            'name' => $product->name,
+            'internal_reference' => $product->internal_reference,
+            'unit_type' => $product->unit_type,
+            'price' => (float) $product->price,
+            'cost' => (float) $product->cost,
+            'stock' => Quantity::round($product->stock),
+        ];
     }
 }

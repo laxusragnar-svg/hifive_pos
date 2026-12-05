@@ -14,6 +14,7 @@ class Product extends Model
 
     protected $fillable = [
         'name',
+        'internal_reference',
         'category',
         'unit_type',
         'price',
@@ -56,6 +57,7 @@ class Product extends Model
         return $query->where(function ($query) use ($like) {
             $query->whereRaw('LOWER(name) LIKE ?', [$like])
                 ->orWhereRaw('LOWER(unit_type) LIKE ?', [$like])
+                ->orWhereRaw('LOWER(internal_reference) LIKE ?', [$like])
                 ->orWhereRaw(self::referenceSearchExpression().' LIKE ?', [$like]);
         });
     }
@@ -84,6 +86,12 @@ class Product extends Model
 
     public function getInternalReferenceAttribute(): string
     {
+        $stored = $this->attributes['internal_reference'] ?? null;
+
+        if (is_string($stored) && trim($stored) !== '') {
+            return $stored;
+        }
+
         return 'Hi5Item'.str_pad((string) $this->id, 5, '0', STR_PAD_LEFT);
     }
 

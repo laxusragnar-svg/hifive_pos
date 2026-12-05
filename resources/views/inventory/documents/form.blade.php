@@ -244,6 +244,7 @@
                 const tbody = document.getElementById('documentItems');
                 const addButton = document.getElementById('addDocumentItem');
                 const totalLabel = document.getElementById('documentTotal');
+                const countLabel = document.querySelector('.doc-operations-count');
                 const products = @json($products);
                 const documentType = @json($type);
                 let nextIndex = {{ $itemRows->count() ?: 1 }};
@@ -281,6 +282,12 @@
                         total += Number(input.value) || 0;
                     });
                     totalLabel.textContent = formatQty(Math.round(total * 100) / 100);
+                }
+
+                function updateLineCount() {
+                    if (!countLabel) return;
+                    const count = tbody.querySelectorAll('[data-document-row]').length;
+                    countLabel.textContent = count + ' line' + (count === 1 ? '' : 's');
                 }
 
                 function closePicker() {
@@ -340,6 +347,8 @@
                     row.querySelector('[data-product-id]').value = product.id;
                     row.querySelector('[data-product-search]').value = product.name;
                     row.querySelector('[data-unit]').value = product.unit_type || '';
+                    const description = row.querySelector('[data-description]');
+                    if (description) description.value = product.description || product.name;
                     closePicker();
                     stockHint(row);
                     updateTotal();
@@ -405,6 +414,7 @@
                     const remove = event.target.closest('[data-remove-row]');
                     if (remove) {
                         remove.closest('[data-document-row]').remove();
+                        updateLineCount();
                         if (!tbody.querySelector('[data-document-row]')) addRow();
                         updateTotal();
                     }
@@ -427,7 +437,7 @@
                                 <small class="doc-stock" data-product-stock></small>
                             </td>
                             <td>
-                                <input type="text" class="input" name="items[${index}][description]" placeholder="Description" maxlength="255">
+                                <input type="text" class="input" data-description name="items[${index}][description]" placeholder="Description" maxlength="255">
                             </td>
                             <td class="right">
                                 <input type="number" class="input doc-demand" name="items[${index}][demand]" min="0.01" step="0.01" placeholder="0" data-demand required>
@@ -448,6 +458,7 @@
                     tbody.insertAdjacentHTML('beforeend', rowHtml(nextIndex++));
                     const row = tbody.lastElementChild;
                     row.querySelector('[data-product-search]').focus();
+                    updateLineCount();
                 }
 
                 if (addButton) {
@@ -506,6 +517,7 @@
                 });
 
                 tbody.querySelectorAll('[data-document-row]').forEach(stockHint);
+                updateLineCount();
                 updateTotal();
             });
         </script>

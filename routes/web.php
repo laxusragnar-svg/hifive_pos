@@ -38,6 +38,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/register/status', [RegisterController::class, 'status'])->name('pos.register.status');
         Route::post('/register/open', [RegisterController::class, 'open'])->name('pos.register.open');
         Route::post('/register/close', [RegisterController::class, 'close'])->name('pos.register.close');
+        Route::get('/products/feed', [PosController::class, 'productsFeed'])->name('pos.products.feed');
         Route::get('/reports/daily/{mode}', [ReportController::class, 'daily'])
             ->where('mode', 'stream|download')->name('pos.report.daily');
         Route::get('/reports/receipt/{sale}/{mode}', [ReportController::class, 'receipt'])
@@ -75,6 +76,9 @@ Route::middleware('auth')->group(function () {
         Route::put('/deliveries/{document}', [InventoryDocumentController::class, 'update'])
             ->defaults('type', 'delivery')->whereNumber('document')->name('inventory.deliveries.update');
 
+        Route::get('/products/list', [InventoryController::class, 'list'])->name('inventory.products.list');
+        Route::get('/products/import/template', [InventoryController::class, 'importTemplate'])->name('inventory.products.import.template');
+        Route::post('/products/import', [InventoryController::class, 'import'])->name('inventory.products.import');
         Route::post('/products', [InventoryController::class, 'store'])->name('inventory.products.store');
         Route::put('/products/{product}', [InventoryController::class, 'update'])->name('inventory.products.update');
         Route::patch('/products/{product}/stock', [InventoryController::class, 'restock'])->name('inventory.products.restock');

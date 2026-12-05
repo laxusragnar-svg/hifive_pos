@@ -5,6 +5,21 @@
 @section('subheading', 'View completed POS sales and process refunds')
 
 @section('content')
+    <div class="grid grid-3" style="margin-bottom:16px;">
+        <div class="card stat-card">
+            <div><div class="stat-label">Transactions Today</div><div class="stat-value" id="ordersCustomersToday">0</div></div>
+            <div class="stat-icon blue"><x-icon name="receipt" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Today's Orders Total</div><div class="stat-value" id="ordersSalesToday">₱0.00</div></div>
+            <div class="stat-icon green"><x-icon name="peso" size="20" /></div>
+        </div>
+        <div class="card stat-card">
+            <div><div class="stat-label">Refunded Today</div><div class="stat-value" id="ordersRefundedToday">₱0.00</div></div>
+            <div class="stat-icon red"><x-icon name="reset" size="20" /></div>
+        </div>
+    </div>
+
     <div class="orders-layout">
         <section class="card orders-list-card">
             <div class="card-header">
@@ -63,21 +78,6 @@
                 <div class="empty-state">Select an order to view details.</div>
             </div>
         </section>
-    </div>
-
-    <div class="grid grid-3" style="margin-top:16px;">
-        <div class="card stat-card">
-            <div><div class="stat-label">Transactions Today</div><div class="stat-value" id="ordersCustomersToday">0</div></div>
-            <div class="stat-icon blue"><x-icon name="receipt" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Today's Orders Total</div><div class="stat-value" id="ordersSalesToday">₱0.00</div></div>
-            <div class="stat-icon green"><x-icon name="peso" size="20" /></div>
-        </div>
-        <div class="card stat-card">
-            <div><div class="stat-label">Refunded Today</div><div class="stat-value" id="ordersRefundedToday">₱0.00</div></div>
-            <div class="stat-icon red"><x-icon name="reset" size="20" /></div>
-        </div>
     </div>
 @endsection
 
