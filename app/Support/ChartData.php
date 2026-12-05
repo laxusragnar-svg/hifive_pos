@@ -29,18 +29,13 @@ class ChartData
             ->orderByRaw($dateExpression)
             ->pluck('chart_value', 'chart_label');
 
-        $sample = self::sampleSales($days);
         $result = [];
 
         for ($day = $days - 1; $day >= 0; $day--) {
             $date = today()->subDays($day)->toDateString();
-            $value = round((float) ($rows[$date] ?? 0), 2);
-            if ($rows->isEmpty()) {
-                $value = $sample[$days - 1 - $day];
-            }
             $result[] = [
                 'label' => Carbon::parse($date)->format('M j'),
-                'value' => $value,
+                'value' => round((float) ($rows[$date] ?? 0), 2),
             ];
         }
 
@@ -106,23 +101,13 @@ class ChartData
             ->orderByRaw($hourExpression)
             ->pluck('chart_value', 'chart_label');
 
-        $sample = [1200, 950, 1800, 2400, 2100, 3200, 4100, 3800, 4500, 5200, 4800, 3900, 3600, 2900, 2500, 2200, 1700, 1400, 1100, 800, 650, 500, 350, 200, 150, 100, 80, 60, 40, 20];
         $result = [];
 
-        for ($hour = 6; $hour <= 20; $hour++) {
-            $value = round((float) ($rows[(string) $hour] ?? $rows[$hour] ?? 0), 2);
-            if ($rows->isEmpty()) {
-                $value = $sample[$hour - 6] ?? 0;
-            }
+        for ($hour = 0; $hour < 24; $hour++) {
             $result[] = [
                 'label' => Carbon::createFromTime($hour)->format('gA'),
-                'value' => $value,
+                'value' => round((float) ($rows[(string) $hour] ?? $rows[$hour] ?? 0), 2),
             ];
-        }
-
-        while (count($result) < 30) {
-            $i = count($result);
-            $result[] = ['label' => 'H'.($i + 1), 'value' => $rows->isEmpty() ? ($sample[$i] ?? 100) : 0];
         }
 
         return $result;
@@ -203,16 +188,5 @@ class ChartData
                 'value' => (int) $row->chart_value,
             ])
             ->all();
-    }
-
-    private static function sampleSales(int $days): array
-    {
-        $base = [18500, 22300, 15800, 26400, 31200, 28900, 19700, 24500, 33100, 27600, 21400, 19800, 35600, 38200, 32100, 26500, 22900, 29400, 34700, 40100, 36800, 31500, 27300, 25600, 30900, 33400, 36200, 39500, 42100, 44800];
-        $values = [];
-        for ($i = 0; $i < $days; $i++) {
-            $values[] = $base[$i % count($base)];
-        }
-
-        return $values;
     }
 }

@@ -21,7 +21,8 @@ Route::get('/ping', function () {
 });
 
 Route::get('/pos-manifest.webmanifest', [PwaController::class, 'manifest'])->name('pos.manifest');
-Route::get('/pos-service-worker.js', [PwaController::class, 'serviceWorker'])->name('pos.serviceWorker');
+Route::get('/sw.js', [PwaController::class, 'serviceWorker'])->name('pos.serviceWorker');
+Route::get('/pos-service-worker.js', [PwaController::class, 'serviceWorker']);
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');

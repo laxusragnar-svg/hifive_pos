@@ -14,6 +14,45 @@
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
         <meta name="apple-mobile-web-app-title" content="HiFive POS">
+        @php
+            $pwaSwUrl = route('pos.serviceWorker', [], false);
+        @endphp
+        <script>
+            window.deferredPrompt = null;
+
+            window.addEventListener('beforeinstallprompt', function (event) {
+                event.preventDefault();
+                window.deferredPrompt = event;
+            });
+
+            window.addEventListener('appinstalled', function () {
+                window.deferredPrompt = null;
+                var button = document.getElementById('posInstallAppBtn');
+                if (button) button.hidden = true;
+            });
+
+            if ('serviceWorker' in navigator && window.isSecureContext) {
+                navigator.serviceWorker.getRegistrations()
+                    .then(function (registrations) {
+                        return Promise.all(registrations.map(function (registration) {
+                            var worker = registration.active || registration.waiting || registration.installing;
+
+                            if (worker && worker.scriptURL.indexOf('/pos-service-worker.js') !== -1) {
+                                return registration.unregister();
+                            }
+
+                            return true;
+                        }));
+                    })
+                    .catch(function () {})
+                    .then(function () {
+                        return navigator.serviceWorker.register(@json($pwaSwUrl), { scope: '/' });
+                    })
+                    .catch(function (error) {
+                        console.warn('Service worker registration failed:', error);
+                    });
+            }
+        </script>
     @endif
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -209,34 +248,23 @@
     </script>
 
     @if (request()->routeIs('pos.*'))
-        @php
-            $pwaScope = rtrim(parse_url(route('pos.index', [], false), PHP_URL_PATH) ?: '/pos', '/') ?: '/pos';
-            $pwaSwUrl = route('pos.serviceWorker', [], false);
-        @endphp
         <script>
             (function () {
-                let deferredPrompt = null;
-
-                window.addEventListener('beforeinstallprompt', function (event) {
-                    event.preventDefault();
-                    deferredPrompt = event;
-                });
-
-                window.addEventListener('appinstalled', function () {
-                    deferredPrompt = null;
-                    const button = document.getElementById('posInstallAppBtn');
-                    if (button) button.hidden = true;
-                });
-
                 function setupPwa() {
                     const button = document.getElementById('posInstallAppBtn');
                     if (button) {
                         button.addEventListener('click', async function () {
-                            if (deferredPrompt) {
-                                deferredPrompt.prompt();
-                                await deferredPrompt.userChoice.catch(() => null);
-                                deferredPrompt = null;
-                                button.hidden = true;
+                            const prompt = window.deferredPrompt;
+
+                            if (prompt) {
+                                prompt.prompt();
+                                const choice = await prompt.userChoice.catch(() => null);
+                                window.deferredPrompt = null;
+
+                                if (choice && choice.outcome === 'accepted') {
+                                    button.hidden = true;
+                                }
+
                                 return;
                             }
 
@@ -262,12 +290,6 @@
                                 title: 'Install app',
                                 text: reason,
                             });
-                        });
-                    }
-
-                    if ('serviceWorker' in navigator && window.isSecureContext) {
-                        navigator.serviceWorker.register(@json($pwaSwUrl), { scope: @json($pwaScope) }).catch(function (error) {
-                            console.warn('Service worker registration failed:', error);
                         });
                     }
                 }
