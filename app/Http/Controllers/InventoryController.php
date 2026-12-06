@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\StockMovement;
 use App\Support\Quantity;
 use App\Support\SpreadsheetReader;
+use App\Support\SpreadsheetWriter;
 use App\Support\StockLedger;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -128,22 +129,38 @@ class InventoryController extends Controller
         ]);
     }
 
-    public function importTemplate()
+    public function export()
     {
-        $headers = ['Item Name', 'Internal Reference', 'Sales Price', 'Cost', 'Quantity on Hand', 'Unit'];
+        $rows = [
+            ['Item Name', 'Internal Reference', 'Sales Price', 'Cost', 'Quantity on Hand', 'Unit'],
+        ];
 
-        return response()->streamDownload(function () use ($headers) {
-            $output = fopen('php://output', 'w');
-            fwrite($output, "\xEF\xBB\xBF");
-            fputcsv($output, $headers);
-            fclose($output);
-        }, 'inventory-import-template.csv', [
-            'Content-Type' => 'text/csv; charset=UTF-8',
+        Product::query()->orderBy('id')->get()->each(function (Product $product) use (&$rows) {
+            $rows[] = [
+                $product->name,
+                $product->internal_reference,
+                (float) $product->price,
+                (float) $product->cost,
+                Quantity::round($product->stock),
+                $product->unit_type,
+            ];
+        });
+
+        $filename = 'inventory-export-'.now()->format('Y-m-d').'.xlsx';
+
+        return response(SpreadsheetWriter::xlsx($rows), 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
     }
 
     public function store(Request $request)
     {
+        // Bulk create: items[0][name], items[0][unit_type], ...
+        if ($request->has('items') && is_array($request->input('items'))) {
+            return $this->storeBulk($request);
+        }
+
         $data = $this->validateProduct($request);
 
         $product = Product::create($data);
@@ -163,6 +180,53 @@ class InventoryController extends Controller
             'icon' => 'success',
             'title' => 'Item added',
             'text' => $data['name'].' is now available in the POS.',
+        ]);
+    }
+
+    private function storeBulk(Request $request)
+    {
+        $payload = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:50'],
+            'items.*.name' => ['required', 'string', 'max:120'],
+            'items.*.unit_type' => ['required', 'string', 'max:50'],
+            'items.*.price' => ['required', 'numeric', 'min:0'],
+            'items.*.cost' => ['nullable', 'numeric', 'min:0'],
+            'items.*.stock' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
+            'items.*.reorder_level' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $created = 0;
+        DB::transaction(function () use ($payload, $request, &$created) {
+            foreach ($payload['items'] as $item) {
+                $data = [
+                    'name' => $item['name'],
+                    'unit_type' => $item['unit_type'],
+                    'price' => $item['price'],
+                    'cost' => $item['cost'] ?? 0,
+                    'stock' => $item['stock'],
+                    'reorder_level' => $item['reorder_level'],
+                    'category' => 'General',
+                    'is_active' => true,
+                ];
+                $product = Product::create($data);
+                if ($product->stock > 0) {
+                    StockLedger::record(
+                        $product,
+                        0,
+                        (float) $product->stock,
+                        StockMovement::TYPE_INITIAL,
+                        'Opening stock',
+                        $request->user()?->id
+                    );
+                }
+                $created++;
+            }
+        });
+
+        return back()->with('swal', [
+            'icon' => 'success',
+            'title' => 'Items added',
+            'text' => $created.' item(s) added to inventory.',
         ]);
     }
 

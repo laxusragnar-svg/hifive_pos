@@ -43,7 +43,6 @@
             <div><h2>Stock list</h2><p>Changes here are reflected immediately in the POS</p></div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <a href="{{ route('inventory.physical.index') }}" class="btn btn-outline"><x-icon name="package" /> Physical inventory</a>
-                <button type="button" id="openImport" class="btn btn-outline"><x-icon name="download" /> Import</button>
                 <button type="button" id="openAdd" class="btn btn-primary"><x-icon name="plus" /> Add item</button>
             </div>
         </div>
@@ -68,10 +67,12 @@
                     </select>
                 </div>
             </form>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;">
-                <span style="font-size:12px;color:#6b7280;margin-right:4px;"><x-icon name="box" /> Stock report:</span>
-                <a class="btn btn-view btn-sm" target="_blank" rel="noopener" href="{{ route('inventory.report.stock', ['mode' => 'stream', 'q' => $search]) }}"><x-icon name="eye" /> View PDF</a>
-                <a class="btn btn-download btn-sm" href="{{ route('inventory.report.stock', ['mode' => 'download', 'q' => $search]) }}"><x-icon name="download" /> Download PDF</a>
+            <div class="inventory-report-actions">
+                <span class="inventory-report-label"><x-icon name="box" /> Stock report</span>
+                <a class="btn btn-report btn-report-pdf btn-sm" target="_blank" rel="noopener" href="{{ route('inventory.report.stock', ['mode' => 'stream', 'q' => $search]) }}"><span class="file-icon file-icon-pdf" aria-hidden="true">PDF</span> View PDF</a>
+                <a class="btn btn-report btn-report-pdf btn-sm" href="{{ route('inventory.report.stock', ['mode' => 'download', 'q' => $search]) }}"><span class="file-icon file-icon-pdf" aria-hidden="true">PDF</span> Download PDF</a>
+                <a class="btn btn-report btn-report-excel btn-sm" href="{{ route('inventory.products.export') }}"><span class="file-icon file-icon-excel" aria-hidden="true">XLS</span> Export Excel</a>
+                <button type="button" id="openImport" class="btn btn-report btn-report-excel btn-sm"><span class="file-icon file-icon-excel" aria-hidden="true">XLS</span> Import Excel</button>
             </div>
         </div>
         <div class="table-wrap">
@@ -111,45 +112,12 @@
                 <form id="productForm" method="POST" action="{{ route('inventory.products.store') }}">
                     @csrf
                     <div id="methodSpoof"></div>
-                    <div class="form-group">
-                        <label for="name">Item name</label>
-                        <input id="name" name="name" class="input" type="text" maxlength="120" required>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="unit_type">Unit type</label>
-                            <input id="unit_type" name="unit_type" class="input" type="text" maxlength="50" value="pcs" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="stock">On hand</label>
-                            <input id="stock" name="stock" class="input" type="number" min="0" step="0.01" value="0" required>
-                        </div>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="price">Sales price</label>
-                            <input id="price" name="price" class="input" type="number" min="0" step="0.01" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="cost">Cost</label>
-                            <input id="cost" name="cost" class="input" type="number" min="0" step="0.01">
-                        </div>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="reorder_level">Reorder level</label>
-                            <input id="reorder_level" name="reorder_level" class="input" type="number" min="0" step="1" value="5" required>
-                        </div>
-                        <div class="form-group">
-                            <label class="checkbox-label" style="margin-top:24px;">
-                                <input id="is_active" name="is_active" type="checkbox" value="1" checked>
-                                Available in POS
-                            </label>
-                        </div>
-                    </div>
+                    <div class="bulk-items" id="bulkItems"></div>
+                    <button type="button" class="btn btn-outline btn-sm bulk-add-row" id="addBulkRow"><x-icon name="plus" /> Add another item</button>
+                    <p class="bulk-hint" id="bulkHint">Add as many items as you need in one go. Each row becomes a separate inventory item.</p>
                     <div class="panel-actions">
                         <button type="button" class="btn btn-outline" id="cancelPanel"><x-icon name="close" /> Cancel</button>
-                        <button type="submit" class="btn btn-primary"><x-icon name="save" /> Save item</button>
+                        <button type="submit" class="btn btn-primary" id="saveProductBtn"><x-icon name="save" /> Save items</button>
                     </div>
                 </form>
             </div>
@@ -198,16 +166,19 @@
                         <input id="importFile" name="file" class="input" type="file" accept=".csv,.txt,.xlsx" required>
                         <p class="field-error" id="importError"></p>
                     </div>
+                    <div class="import-progress" id="importProgress" hidden>
+                        <div class="import-progress-track">
+                            <div class="import-progress-bar" id="importProgressBar"></div>
+                        </div>
+                        <p class="import-progress-label" id="importProgressLabel">Uploading…</p>
+                    </div>
                     <p style="font-size:12px;color:#6b7280;line-height:1.6;">
                         Columns: Item Name, Internal Reference, Sales Price, Cost, Quantity on Hand, Unit.
                         Items are matched by Internal Reference: existing ones are updated, new references are added.
                     </p>
-                    <div class="panel-actions" style="justify-content:space-between;">
-                        <a href="{{ route('inventory.products.import.template') }}" class="btn btn-outline"><x-icon name="download" /> Template</a>
-                        <div style="display:flex;gap:8px;">
-                            <button type="button" class="btn btn-outline" id="cancelImport"><x-icon name="close" /> Cancel</button>
-                            <button type="submit" class="btn btn-primary" id="importSubmit"><x-icon name="save" /> Import</button>
-                        </div>
+                    <div class="panel-actions" style="justify-content:flex-end;">
+                        <button type="button" class="btn btn-outline" id="cancelImport"><x-icon name="close" /> Cancel</button>
+                        <button type="submit" class="btn btn-primary" id="importSubmit"><span class="file-icon file-icon-excel" aria-hidden="true">XLS</span> Import Excel</button>
                     </div>
                 </form>
             </div>
@@ -224,6 +195,9 @@
     const importForm = document.getElementById('importForm');
     const importError = document.getElementById('importError');
     const importSubmit = document.getElementById('importSubmit');
+    const importProgress = document.getElementById('importProgress');
+    const importProgressBar = document.getElementById('importProgressBar');
+    const importProgressLabel = document.getElementById('importProgressLabel');
     const panel = document.getElementById('productPanel');
     const form = document.getElementById('productForm');
     const storeUrl = '{{ route('inventory.products.store') }}';
@@ -238,23 +212,123 @@
     const restockPrice = document.getElementById('restockPrice');
     const restockPriceError = document.getElementById('restockPriceError');
     let restockProduct = null;
+    const bulkItems = document.getElementById('bulkItems');
+    const addBulkRowBtn = document.getElementById('addBulkRow');
+    const bulkHint = document.getElementById('bulkHint');
+    const saveProductBtn = document.getElementById('saveProductBtn');
+    const saveIcon = saveProductBtn.querySelector('svg') ? saveProductBtn.querySelector('svg').outerHTML : '';
+    let panelMode = 'bulk';
+
+    function escapeAttr(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;',
+        }[char]));
+    }
+
+    function fieldName(field, index) {
+        return panelMode === 'edit' ? field : `items[${index}][${field}]`;
+    }
+
+    function buildItemRow(index, product) {
+        const isEdit = panelMode === 'edit';
+        const item = product || {};
+        const activeBlock = isEdit
+            ? `<div class="form-group">
+                    <label class="checkbox-label" style="margin-top:24px;">
+                        <input type="checkbox" name="is_active" value="1" ${item.is_active === false ? '' : 'checked'}>
+                        Available in POS
+                    </label>
+                </div>`
+            : '<div class="form-group"></div>';
+
+        return `
+            <div class="bulk-item" data-item-row>
+                <div class="bulk-item-head">
+                    <span class="bulk-item-title">Item <span data-item-number>${index + 1}</span></span>
+                    <button type="button" class="btn-remove-item" data-remove-item title="Remove item"><x-icon name="close" size="14" /></button>
+                </div>
+                <div class="form-group">
+                    <label>Item name</label>
+                    <input class="input" data-field="name" name="${fieldName('name', index)}" type="text" maxlength="120" value="${escapeAttr(item.name)}" required>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Unit type</label>
+                        <input class="input" data-field="unit_type" name="${fieldName('unit_type', index)}" type="text" maxlength="50" value="${escapeAttr(item.unit_type ?? 'pcs')}" required>
+                    </div>
+                    <div class="form-group">
+                        <label>On hand</label>
+                        <input class="input" data-field="stock" name="${fieldName('stock', index)}" type="number" min="0" step="0.01" value="${escapeAttr(item.stock ?? 0)}" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Sales price</label>
+                        <input class="input" data-field="price" name="${fieldName('price', index)}" type="number" min="0" step="0.01" value="${escapeAttr(item.price ?? '')}" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Cost</label>
+                        <input class="input" data-field="cost" name="${fieldName('cost', index)}" type="number" min="0" step="0.01" value="${escapeAttr(item.cost ?? '')}">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Reorder level</label>
+                        <input class="input" data-field="reorder_level" name="${fieldName('reorder_level', index)}" type="number" min="0" step="1" value="${escapeAttr(item.reorder_level ?? 5)}" required>
+                    </div>
+                    ${activeBlock}
+                </div>
+            </div>
+        `;
+    }
+
+    function updateRemoveButtons() {
+        const rows = bulkItems.querySelectorAll('[data-item-row]');
+        rows.forEach((row) => {
+            const remove = row.querySelector('[data-remove-item]');
+            if (remove) remove.hidden = panelMode === 'edit' || rows.length <= 1;
+        });
+    }
+
+    function reindexRows() {
+        const rows = Array.from(bulkItems.querySelectorAll('[data-item-row]'));
+        rows.forEach((row, index) => {
+            row.querySelectorAll('[data-field]').forEach((input) => {
+                input.name = fieldName(input.dataset.field, index);
+            });
+            const number = row.querySelector('[data-item-number]');
+            if (number) number.textContent = index + 1;
+        });
+        updateRemoveButtons();
+    }
+
+    function renderItemRows(items) {
+        bulkItems.innerHTML = items.map((product, index) => buildItemRow(index, product)).join('');
+        updateRemoveButtons();
+    }
 
     function openPanel(product) {
         form.reset();
         document.getElementById('methodSpoof').innerHTML = '';
         form.action = storeUrl;
-        document.getElementById('panelTitle').textContent = 'Add item';
-        document.getElementById('is_active').checked = true;
+        panelMode = product ? 'edit' : 'bulk';
+        const isEdit = panelMode === 'edit';
 
-        if (product) {
+        document.getElementById('panelTitle').textContent = isEdit ? 'Edit item' : 'Add items';
+        if (addBulkRowBtn) addBulkRowBtn.hidden = isEdit;
+        if (bulkHint) bulkHint.hidden = isEdit;
+        if (saveProductBtn) saveProductBtn.innerHTML = (saveIcon || '') + (isEdit ? ' Save item' : ' Save items');
+
+        if (isEdit) {
             form.action = updateUrl.replace('__ID__', product.id);
             document.getElementById('methodSpoof').innerHTML = '<input type="hidden" name="_method" value="PUT">';
-            document.getElementById('panelTitle').textContent = 'Edit item';
-            ['name', 'unit_type', 'price', 'cost', 'stock', 'reorder_level'].forEach((field) => {
-                document.getElementById(field).value = product[field] ?? '';
-            });
-            document.getElementById('is_active').checked = Boolean(product.is_active);
         }
+
+        renderItemRows(isEdit ? [product] : [null]);
         panel.classList.add('show');
     }
 
@@ -290,6 +364,45 @@
     document.getElementById('cancelPanel').addEventListener('click', closePanel);
     panel.addEventListener('click', (event) => {
         if (event.target === panel) closePanel();
+    });
+
+    addBulkRowBtn.addEventListener('click', () => {
+        const index = bulkItems.querySelectorAll('[data-item-row]').length;
+        bulkItems.insertAdjacentHTML('beforeend', buildItemRow(index, null));
+        updateRemoveButtons();
+        const rows = bulkItems.querySelectorAll('[data-item-row]');
+        rows[rows.length - 1]?.querySelector('[data-field="name"]')?.focus();
+    });
+
+    bulkItems.addEventListener('click', (event) => {
+        const remove = event.target.closest('[data-remove-item]');
+        if (!remove) return;
+        const row = remove.closest('[data-item-row]');
+        if (!row) return;
+        if (bulkItems.querySelectorAll('[data-item-row]').length <= 1) return;
+        row.remove();
+        reindexRows();
+    });
+
+    form.addEventListener('submit', (event) => {
+        if (panelMode !== 'bulk') return;
+
+        event.preventDefault();
+
+        const rows = Array.from(bulkItems.querySelectorAll('[data-item-row]'));
+        const filled = rows.filter((row) => row.querySelector('[data-field="name"]').value.trim() !== '');
+
+        if (filled.length > 0) {
+            rows.forEach((row) => {
+                if (!filled.includes(row)) row.remove();
+            });
+        }
+
+        reindexRows();
+
+        if (!form.reportValidity()) return;
+
+        form.submit();
     });
 
     document.getElementById('closeRestock').addEventListener('click', closeRestock);
@@ -337,6 +450,39 @@
         importPanel.classList.remove('show');
         importForm.reset();
         importError.textContent = '';
+        stopImportProgress();
+    }
+
+    function stopImportProgress() {
+        if (importProgress._timer) {
+            clearInterval(importProgress._timer);
+            importProgress._timer = null;
+        }
+        importProgress.hidden = true;
+        importProgressBar.style.width = '0%';
+        importProgressLabel.textContent = 'Uploading…';
+    }
+
+    function startImportProgress() {
+        importProgress.hidden = false;
+        importProgressBar.style.width = '8%';
+        importProgressLabel.textContent = 'Uploading…';
+        let progress = 8;
+        importProgress._timer = setInterval(() => {
+            progress += Math.max(1, (92 - progress) * 0.12);
+            if (progress > 92) progress = 92;
+            importProgressBar.style.width = progress + '%';
+            if (progress > 60) importProgressLabel.textContent = 'Processing items…';
+        }, 220);
+    }
+
+    function finishImportProgress() {
+        if (importProgress._timer) {
+            clearInterval(importProgress._timer);
+            importProgress._timer = null;
+        }
+        importProgressBar.style.width = '100%';
+        importProgressLabel.textContent = 'Done';
     }
 
     document.getElementById('openImport').addEventListener('click', () => {
@@ -391,6 +537,8 @@
         body.append('file', fileInput.files[0]);
 
         importSubmit.disabled = true;
+        importSubmit.classList.add('is-loading');
+        startImportProgress();
 
         try {
             const response = await fetch(importUrl, {
@@ -401,11 +549,12 @@
             const data = await response.json().catch(() => ({}));
 
             if (!response.ok) {
+                stopImportProgress();
                 importError.textContent = data.message || 'Import failed. Please check the file.';
                 return;
             }
 
-            closeImport();
+            finishImportProgress();
             await refreshInventory();
             try {
                 localStorage.setItem('inventory:updated', String(Date.now()));
@@ -428,6 +577,7 @@
             importError.textContent = 'Import failed. Please try again.';
         } finally {
             importSubmit.disabled = false;
+            importSubmit.classList.remove('is-loading');
         }
     });
 

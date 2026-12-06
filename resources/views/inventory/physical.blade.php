@@ -75,12 +75,11 @@
                             </td>
                             <td class="counted-col">
                                 <input
-                                    type="number"
+                                    type="text"
                                     class="count-input"
                                     data-count-input
-                                    min="0"
-                                    step="0.01"
                                     inputmode="decimal"
+                                    maxlength="9"
                                     autocomplete="off"
                                     placeholder="&mdash;"
                                     aria-label="Counted quantity for {{ $product->name }}"
@@ -159,6 +158,29 @@
 
         function isValidQuantity(value) {
             return Number.isFinite(value) && value >= 0 && Math.abs(value * 100 - Math.round(value * 100)) < 1e-9;
+        }
+
+        function normalizeCountValue(raw) {
+            const trimmed = String(raw ?? '').trim();
+            if (trimmed === '') return '';
+
+            let cleaned = trimmed.replace(/[^\d.]/g, '');
+            const dotIndex = cleaned.indexOf('.');
+            if (dotIndex !== -1) {
+                cleaned = cleaned.slice(0, dotIndex + 1) + cleaned.slice(dotIndex + 1).replace(/\./g, '');
+            }
+
+            let [whole = '', decimals = ''] = cleaned.split('.');
+            whole = whole.replace(/^0+(?=\d)/, '').slice(0, 6);
+            decimals = decimals.slice(0, 2);
+
+            return cleaned.includes('.') ? whole + '.' + decimals : whole;
+        }
+
+        function isCountInputDraftValid(raw) {
+            if (raw === '') return true;
+            // Allow typing like "1", "1.", ".5" or "123456.99" without breaking
+            return /^\d{0,6}(\.\d{0,2})?$/.test(raw);
         }
 
         function freshSession() {
@@ -275,7 +297,7 @@
             const counted = Number(input.value);
 
             if (input.value.trim() === '' || !isValidQuantity(counted)) {
-                Swal.fire({ icon: 'error', title: 'Enter a valid count', text: 'Counted quantity must be zero or have up to two decimal places, such as 0.5 or 0.25.' });
+                Swal.fire({ icon: 'error', title: 'Enter a valid count', text: 'Counted quantity must be between 0 and 999,999.99 with up to two decimal places.' });
 
                 return;
             }
@@ -412,6 +434,12 @@
 
             const row = rowFor(input);
             const id = Number(row.dataset.id);
+
+            const normalized = normalizeCountValue(input.value);
+            if (normalized !== input.value) {
+                input.value = normalized;
+            }
+
             const raw = input.value.trim();
 
             if (raw === '') {
@@ -420,6 +448,11 @@
                 updateDiff(row, null);
                 updateDraftUi();
 
+                return;
+            }
+
+            if (!isCountInputDraftValid(raw)) {
+                // Do not clear a draft the user is typing; just ignore invalid in-progress chars
                 return;
             }
 

@@ -175,7 +175,10 @@
                         <td>${escapeHtml(order.customer_name || 'Walk-in')}</td>
                         <td>${escapeHtml(order.created_at)}</td>
                         <td class="center">${order.items_count}</td>
-                        <td class="right"><strong>${money(order.total)}</strong></td>
+                        <td class="right">
+                            <strong>${money(order.total)}</strong>
+                            ${Number(order.refunded_total) > 0 ? `<div class="order-refund-note">${money(order.refunded_total)} refunded</div>` : ''}
+                        </td>
                         <td><span class="badge ${orderStatusClass(order.status)}">${escapeHtml(order.status_label)}</span></td>
                         <td><button type="button" class="btn btn-outline btn-sm" data-view-order="${order.id}">View / Refund</button></td>
                     `;
@@ -196,25 +199,34 @@
         if (!order) return;
         ordersState.selected = order;
 
-        const rows = order.items.map((item) => `
+        const rows = order.items.map((item) => {
+            const refunded = Number(item.refunded_quantity) > 0;
+            const fullyRefunded = Number(item.refundable_quantity) <= 0;
+            const refundBadge = refunded
+                ? `<span class="order-item-refunded">Refunded ${formatQty(item.refunded_quantity)}</span>`
+                : '';
+
+            return `
             <tr>
-                <td>${escapeHtml(item.product_name)}</td>
+                <td><span class="order-item-name${refunded ? ' is-refunded' : ''}">${escapeHtml(item.product_name)}</span>${refundBadge}</td>
                 <td class="center">${formatQty(item.quantity)}</td>
                 <td class="center">${formatQty(item.refundable_quantity)}</td>
                 <td class="right">${money(item.unit_price)}</td>
                 <td class="right">${money(item.subtotal)}</td>
                 <td>
-                    <input type="number" class="qty-input order-refund-qty" data-sale-item="${item.id}" data-max="${item.refundable_quantity}" data-weight="${item.is_weight ? '1' : '0'}" min="${item.is_weight ? '0.01' : '1'}" max="${item.refundable_quantity}" step="${item.is_weight ? '0.01' : '1'}" value="" placeholder="0" inputmode="decimal" style="width:84px;">
+                    ${fullyRefunded
+                        ? '<span class="order-refund-disabled">Fully refunded</span>'
+                        : `<input type="number" class="qty-input order-refund-qty" data-sale-item="${item.id}" data-max="${item.refundable_quantity}" data-weight="${item.is_weight ? '1' : '0'}" min="${item.is_weight ? '0.01' : '1'}" max="${item.refundable_quantity}" step="${item.is_weight ? '0.01' : '1'}" value="" placeholder="0" inputmode="decimal" style="width:84px;">`}
                 </td>
-            </tr>
-        `).join('');
+            </tr>`;
+        }).join('');
 
         orderDetailBody.innerHTML = `
             <div style="margin-bottom:12px;">
                 <strong>${escapeHtml(order.invoice_number)}</strong>
                 <span style="color:#6b7280;font-size:12px;"> · ${escapeHtml(order.created_at)}</span>
                 <div style="margin-top:4px;">Customer: <strong>${escapeHtml(order.customer_name || 'Walk-in')}</strong></div>
-                <div style="margin-top:4px;"><span class="badge ${orderStatusClass(order.status)}">${escapeHtml(order.status_label)}</span></div>
+                <div style="margin-top:4px;"><span class="badge ${orderStatusClass(order.status)}">${escapeHtml(order.status_label)}</span>${Number(order.refunded_total) > 0 ? ` <span class="order-refund-note" style="display:inline-block;margin-top:0;">${money(order.refunded_total)} refunded</span>` : ''}</div>
             </div>
             <div class="table-wrap">
                 <table class="orders-detail-table">

@@ -8,7 +8,7 @@
     <title>@yield('title', 'Dashboard') - HIFIVE HARDWARE & CONSTRUCTION SUPPLIES</title>
     @if (request()->routeIs('pos.*'))
         <link rel="manifest" href="{{ route('pos.manifest', [], false) }}">
-        <link rel="apple-touch-icon" href="{{ rtrim(request()->getBaseUrl(), '/') }}/pwa-icons/apple-touch-icon.png">
+        <link rel="apple-touch-icon" href="{{ asset('pwa-icons/apple-touch-icon.png') }}">
         <meta name="theme-color" content="#111827">
         <meta name="mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,38 +19,36 @@
         @endphp
         <script>
             window.deferredPrompt = null;
+            window.pwaInstallPromptSeen = false;
 
             window.addEventListener('beforeinstallprompt', function (event) {
                 event.preventDefault();
                 window.deferredPrompt = event;
+                window.pwaInstallPromptSeen = true;
             });
 
             window.addEventListener('appinstalled', function () {
                 window.deferredPrompt = null;
+                window.pwaInstallPromptSeen = true;
                 var button = document.getElementById('posInstallAppBtn');
                 if (button) button.hidden = true;
             });
 
-            if ('serviceWorker' in navigator && window.isSecureContext) {
-                navigator.serviceWorker.getRegistrations()
-                    .then(function (registrations) {
-                        return Promise.all(registrations.map(function (registration) {
-                            var worker = registration.active || registration.waiting || registration.installing;
-
-                            if (worker && worker.scriptURL.indexOf('/pos-service-worker.js') !== -1) {
-                                return registration.unregister();
-                            }
-
-                            return true;
-                        }));
-                    })
-                    .catch(function () {})
-                    .then(function () {
-                        return navigator.serviceWorker.register(@json($pwaSwUrl), { scope: '/' });
-                    })
-                    .catch(function (error) {
-                        console.warn('Service worker registration failed:', error);
-                    });
+            // Register service worker (no aggressive unregister loop)
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', function () {
+                    if (!window.isSecureContext) {
+                        console.warn('PWA: Service worker requires a secure context (HTTPS or localhost).');
+                        return;
+                    }
+                    navigator.serviceWorker.register(@json($pwaSwUrl), { scope: '/' })
+                        .then(function (registration) {
+                            console.log('PWA: Service worker registered', registration.scope);
+                        })
+                        .catch(function (error) {
+                            console.warn('PWA: Service worker registration failed:', error);
+                        });
+                });
             }
         </script>
     @endif
@@ -251,47 +249,94 @@
         <script>
             (function () {
                 function setupPwa() {
-                    const button = document.getElementById('posInstallAppBtn');
-                    if (button) {
-                        button.addEventListener('click', async function () {
-                            const prompt = window.deferredPrompt;
+                    var button = document.getElementById('posInstallAppBtn');
+                    if (!button) return;
 
-                            if (prompt) {
-                                prompt.prompt();
-                                const choice = await prompt.userChoice.catch(() => null);
+                    function isStandaloneMode() {
+                        return (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: window-controls-overlay)').matches))
+                            || (window.navigator && window.navigator.standalone === true);
+                    }
+
+                    button.addEventListener('click', async function () {
+                        if (window.deferredPrompt) {
+                            try {
+                                await window.deferredPrompt.prompt();
+                                var choice = await window.deferredPrompt.userChoice.catch(function () { return null; });
                                 window.deferredPrompt = null;
-
                                 if (choice && choice.outcome === 'accepted') {
                                     button.hidden = true;
                                 }
-
-                                return;
+                            } catch (err) {
+                                console.warn('PWA prompt failed:', err);
+                                Swal.fire({ icon: 'error', title: 'Install failed', text: 'Could not open the install prompt. Use your browser menu: Install app / Add to Home screen.' });
                             }
+                            return;
+                        }
 
-                            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
-                            if (isStandalone) {
-                                Swal.fire({ icon: 'info', title: 'App already installed', text: 'You are using the installed app.' });
-                                return;
-                            }
+                        if (isStandaloneMode()) {
+                            Swal.fire({ icon: 'info', title: 'App already installed', text: 'You are already using the installed (standalone) app.' });
+                            return;
+                        }
 
-                            const secure = window.isSecureContext;
-                            const sw = ('serviceWorker' in navigator);
-                            let reason = '';
-                            if (!secure) {
-                                reason = 'Install requires HTTPS (or http://localhost). Current URL is not secure: ' + window.location.origin;
-                            } else if (!sw) {
-                                reason = 'Service workers are not supported in this browser.';
-                            } else {
-                                reason = 'Install prompt not ready. Open this POS page on HTTPS, then use browser menu: “Install app” / “Add to Home screen”. Also make sure it is not already installed.';
-                            }
+                        var secure = window.isSecureContext;
+                        var isLocalhost = /^localhost$|^127\.0\.0\.1$|^\[::1\]$/i.test(window.location.hostname);
+                        var ua = navigator.userAgent || '';
+                        var isIOS = /iPad|iPhone|iPod/.test(ua);
+                        var isAndroid = /Android/i.test(ua);
 
+                        if (!secure && !isLocalhost) {
                             Swal.fire({
-                                icon: 'info',
-                                title: 'Install app',
-                                text: reason,
+                                icon: 'warning',
+                                title: 'HTTPS required',
+                                html: '<p>Install prompts require a secure context.</p>'
+                                    + '<p>Open this POS page over <strong>https://</strong> (or <code>http://localhost</code> for local development), then try again.</p>'
+                                    + '<p style="margin-top:8px;font-size:13px;color:#6b7280;">Current origin: ' + String(window.location.origin).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</p>',
                             });
+                            return;
+                        }
+
+                        if (!('serviceWorker' in navigator)) {
+                            Swal.fire({
+                                icon: 'warning',
+                                title: 'Not supported',
+                                text: 'This browser does not support service workers, so the app cannot be installed as a PWA.',
+                            });
+                            return;
+                        }
+
+                        var instructionsHtml = '';
+                        if (isIOS) {
+                            instructionsHtml = '<p>On iOS (Safari), install from the Share menu:</p>'
+                                + '<ol style="text-align:left;padding-left:1.2rem;margin:8px 0;">'
+                                + '<li>Tap <strong>Share</strong> (square with arrow).</li>'
+                                + '<li>Tap <strong>Add to Home Screen</strong>.</li>'
+                                + '<li>Confirm by tapping <strong>Add</strong>.</li>'
+                                + '</ol>'
+                                + '<p style="font-size:13px;color:#6b7280;">Use Safari on HTTPS. If you do not see the option, you may already be running the installed app.</p>';
+                        } else if (isAndroid) {
+                            instructionsHtml = '<p>On Android (Chrome/Edge):</p>'
+                                + '<ol style="text-align:left;padding-left:1.2rem;margin:8px 0;">'
+                                + '<li>Open the browser menu (&#8942;).</li>'
+                                + '<li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>'
+                                + '</ol>'
+                                + '<p style="font-size:13px;color:#6b7280;">If the option is missing, ensure HTTPS, a valid manifest, and an active service worker (Chrome may wait for engagement criteria).</p>';
+                        } else {
+                            instructionsHtml = '<p>If the automatic install prompt did not appear:</p>'
+                                + '<ol style="text-align:left;padding-left:1.2rem;margin:8px 0;">'
+                                + '<li>Confirm you are on <strong>HTTPS</strong> (not already installed).</li>'
+                                + '<li>Chrome/Edge: menu → <strong>Install HiFive POS…</strong> or <strong>Install app</strong>.</li>'
+                                + '<li>Or use the install icon in the address bar if shown.</li>'
+                                + '</ol>'
+                                + '<p style="font-size:13px;color:#6b7280;">In DevTools → Application: check Manifest (no errors, 192×192 and 512×512 icons load) and Service Worker is registered/active. <code>beforeinstallprompt</code> only fires when installability criteria are met.</p>';
+                        }
+
+                        Swal.fire({
+                            icon: 'info',
+                            title: 'Install app',
+                            html: instructionsHtml,
+                            width: 560,
                         });
-                    }
+                    });
                 }
 
                 if (document.readyState === 'loading') {

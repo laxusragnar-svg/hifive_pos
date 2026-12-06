@@ -40,7 +40,7 @@
             <div><h2>Transactions</h2><p>Click View details to see the itemized receipt</p></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 <span class="badge badge-info">{{ $sales->total() }} total records</span>
-                <a class="btn btn-view btn-sm" target="_blank" rel="noopener" href="{{ route('sales.report.transactions', ['mode' => 'stream'] + $reportFilters) }}"><x-icon name="receipt" /> View PDF</a>
+                <a class="btn btn-view btn-sm" target="_blank" rel="noopener" href="{{ route('sales.report.transactions', ['mode' => 'stream'] + $reportFilters) }}"><x-icon name="pdf" /> View PDF</a>
                 <a class="btn btn-download btn-sm" href="{{ route('sales.report.transactions', ['mode' => 'download'] + $reportFilters) }}"><x-icon name="download" /> Download PDF</a>
                 <a class="btn btn-print btn-sm" target="_blank" rel="noopener" href="{{ route('sales.report.transactions', ['mode' => 'print'] + $reportFilters) }}"><x-icon name="print" /> Print</a>
             </div>
@@ -85,7 +85,7 @@
                             <td style="text-align:right;">
                                 <div style="display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap;">
                                     <button type="button" class="btn btn-outline btn-sm" data-sale="{{ $sale->id }}"><x-icon name="eye" /> View details</button>
-                                    <a class="btn btn-view btn-sm" target="_blank" rel="noopener" title="View receipt PDF" href="{{ route('sales.report.receipt', ['sale' => $sale->id, 'mode' => 'stream']) }}"><x-icon name="eye" /> PDF</a>
+                                    <a class="btn btn-view btn-sm" target="_blank" rel="noopener" title="View receipt PDF" href="{{ route('sales.report.receipt', ['sale' => $sale->id, 'mode' => 'stream']) }}"><x-icon name="pdf" /> PDF</a>
                                     <a class="btn btn-print btn-sm" target="_blank" rel="noopener" title="Print receipt PDF" href="{{ route('sales.report.receipt', ['sale' => $sale->id, 'mode' => 'print']) }}"><x-icon name="print" /> Print</a>
                                 </div>
                             </td>
@@ -129,7 +129,7 @@
             <div class="card-header">
                 <div><h2>Daily sales</h2><p>Counted cash from closed register sessions per day</p></div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                    <a class="btn btn-view btn-sm" target="_blank" rel="noopener" href="{{ route('sales.report.daily', ['mode' => 'stream'] + $dailyReportFilters) }}"><x-icon name="receipt" /> View PDF</a>
+                    <a class="btn btn-view btn-sm" target="_blank" rel="noopener" href="{{ route('sales.report.daily', ['mode' => 'stream'] + $dailyReportFilters) }}"><x-icon name="pdf" /> View PDF</a>
                     <a class="btn btn-download btn-sm" href="{{ route('sales.report.daily', ['mode' => 'download'] + $dailyReportFilters) }}"><x-icon name="download" /> Download PDF</a>
                     <a class="btn btn-print btn-sm" target="_blank" rel="noopener" href="{{ route('sales.report.daily', ['mode' => 'print'] + $dailyReportFilters) }}"><x-icon name="print" /> Print</a>
                 </div>

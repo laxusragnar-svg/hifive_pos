@@ -32,7 +32,9 @@ class PhysicalInventoryController extends Controller
     public function apply(Request $request, Product $product)
     {
         $data = $request->validate([
-            'counted' => ['required', 'numeric', 'min:0', 'max:100000000', 'decimal:0,2'],
+            'counted' => ['required', 'numeric', 'min:0', 'max:6', 'decimal:0,2'],
+        ], [
+            'counted.max' => 'Counted quantity cannot be more than 6.',
         ]);
 
         $result = DB::transaction(function () use ($request, $product, $data) {
@@ -54,7 +56,9 @@ class PhysicalInventoryController extends Controller
         $data = $request->validate([
             'counts' => ['required', 'array', 'min:1'],
             'counts.*.product_id' => ['required', 'integer'],
-            'counts.*.counted' => ['required', 'numeric', 'min:0', 'max:100000000', 'decimal:0,2'],
+            'counts.*.counted' => ['required', 'numeric', 'min:0', 'max:6', 'decimal:0,2'],
+        ], [
+            'counts.*.counted.max' => 'Each counted quantity cannot be more than 6.',
         ]);
 
         $entries = [];

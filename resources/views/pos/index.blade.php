@@ -253,7 +253,7 @@
     const iconSvg = (paths) => '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="icon">' + paths + '</svg>';
     const minusIcon = iconSvg('<path d="M5 12h14"/>');
     const plusIcon = iconSvg('<path d="M12 5v14"/><path d="M5 12h14"/>');
-    const eyeIcon = iconSvg('<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.8"/>');
+    const eyeIcon = iconSvg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M9 13h6"/><path d="M9 17h6"/>');
     const downloadIcon = iconSvg('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/>');
     const printIcon = iconSvg('<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/>');
     const checkoutButtonHtml = document.getElementById('checkoutBtn').innerHTML;
@@ -596,8 +596,6 @@
         button.disabled = true;
         button.textContent = 'Saving sale...';
 
-        const receiptTab = window.open('', '_blank');
-
         try {
             const response = await fetch('{{ route('pos.checkout') }}', {
                 method: 'POST',
@@ -618,7 +616,6 @@
             const data = await response.json().catch(() => null);
 
             if (!response.ok) {
-                if (receiptTab) receiptTab.close();
                 const message = data?.errors
                     ? Object.values(data.errors).flat().join('\n')
                     : (data?.message || 'The sale could not be completed.');
@@ -633,30 +630,25 @@
 
             const viewUrl = receiptUrl(sale.id, 'stream');
             const downloadUrl = receiptUrl(sale.id, 'download');
-
-            if (receiptTab) {
-                receiptTab.location.href = viewUrl;
-            } else {
-                window.open(viewUrl, '_blank', 'noopener');
-            }
-
-            setTimeout(() => sendToRawBT(sale.rawbt), 600);
+            const printUrl = receiptUrl(sale.id, 'print');
 
             const result = await Swal.fire({
                 icon: 'success',
                 title: 'Sale completed',
                 html: `
                     <p style="margin:0;">${escapeHtml(sale.invoice_number)} &bull; ${escapeHtml(sale.customer_name)}</p>
-                    <p style="margin:8px 0 0;font-size:12px;color:#6b7280;">Receipt PDF opened. Bluetooth print sent to RawBT.</p>
+                    <p style="margin:8px 0 0;font-size:12px;color:#6b7280;">You can view, download, or print the receipt manually.</p>
                     <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
                         <a class="btn btn-view btn-sm" target="_blank" rel="noopener" href="${viewUrl}">${eyeIcon} View receipt</a>
                         <a class="btn btn-download btn-sm" href="${downloadUrl}">${downloadIcon} Download</a>
-                        <button type="button" class="btn btn-outline btn-sm" id="reprintRawbtBtn">${printIcon} Bluetooth reprint</button>
+                        <button type="button" class="btn btn-print btn-sm" id="printReceiptBtn">${printIcon} Print receipt</button>
+                        ${sale.rawbt ? `<button type="button" class="btn btn-outline btn-sm" id="reprintRawbtBtn">${printIcon} Bluetooth print</button>` : ''}
                     </div>`,
                 width: 520,
                 allowOutsideClick: false,
                 allowEscapeKey: false,
                 didOpen: () => {
+                    document.getElementById('printReceiptBtn')?.addEventListener('click', () => window.open(printUrl, '_blank', 'noopener'));
                     document.getElementById('reprintRawbtBtn')?.addEventListener('click', () => sendToRawBT(sale.rawbt));
                 },
                 confirmButtonText: 'Start new sale',
@@ -668,7 +660,6 @@
                 window.location.reload();
             }
         } catch (error) {
-            if (receiptTab) receiptTab.close();
             console.error('Checkout error:', error);
             const message = error?.message && error.message !== 'Invalid checkout response.'
                 ? error.message
